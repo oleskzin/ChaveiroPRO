@@ -56,12 +56,27 @@ export default function AbaCaixa({
   darBaixaBoleto,
   reabrirBoleto,
   excluirContaPagar,
-  hojeISO
+  hojeISO,
+  cofresManuaisFixos = [
+    { id: 'cartao_credito', label: 'Cartão de Crédito' },
+    { id: 'contas_mensais', label: 'Contas Mensais' },
+    { id: 'outro_cofre', label: 'Outro Cofre' }
+  ],
+  identificarCofreManual = () => null,
+  isMovimentacaoCofreManual = () => false,
+  baseElegivelCofre5 = 0,
+  valorCofreAutomatico5 = 0,
+  guardadoCofreCartao = 0,
+  guardadoCofreContas = 0,
+  guardadoCofreOutro = 0,
+  totalReservadoCofresManuais = 0,
+  transacoesCofreManual = []
 }) {
   const [disparoManual, setDisparoManual] = useState({
-    destino: '',
-    valor: '',
+    cofre_id: 'cartao_credito',
     forma: 'Pix',
+    motivo: '',
+    valor: '',
     tipo: 'saida'
   });
 
@@ -109,56 +124,41 @@ export default function AbaCaixa({
     };
   };
 
-  const baseElegivelCofre5 = transacoesFiltradas
-    .filter((t) => {
-      if (isMovimentacaoTroco(t)) return false;
-      if (t.tipo !== 'entrada') return false;
-      const formaLimpa = (t.forma || '').toLowerCase();
-      if (formaLimpa.includes('fiado') || formaLimpa.includes('dinheiro')) return false;
-      return (
-        formaLimpa.includes('pix') ||
-        formaLimpa.includes('débito') ||
-        formaLimpa.includes('debito') ||
-        formaLimpa.includes('crédito') ||
-        formaLimpa.includes('credito') ||
-        formaLimpa.includes('cartão') ||
-        formaLimpa.includes('cartao')
-      );
-    })
-    .reduce((acc, t) => acc + Number(t.valor || 0), 0);
-
-  const valorCofreAutomatico5 = baseElegivelCofre5 * 0.05;
-
-  const disparosCofre = transacoesFiltradas.filter((t) => {
-    const desc = (t.desc || '').toLowerCase();
-    return desc.includes('[cofre]') || desc.includes('cofre');
-  });
-
-  const totalDisparosManuais = disparosCofre.reduce((acc, t) => {
-    const val = Number(t.valor || 0);
-    return t.tipo === 'entrada' ? acc + val : acc - val;
-  }, 0);
-
-  const registrarDisparoManualCofre = (e) => {
+  const registrarDisparoManualCofre = async (e) => {
     e.preventDefault();
     const valorNum = Number(disparoManual.valor);
-    if (!disparoManual.destino.trim() || !valorNum || valorNum <= 0) return;
+    if (!valorNum || valorNum <= 0) return;
 
-    setNovaTransacao({
+    const cofreSelecionado =
+      cofresManuaisFixos.find((c) => c.id === disparoManual.cofre_id) || cofresManuaisFixos[0];
+
+    const descTexto = disparoManual.motivo.trim()
+      ? `${cofreSelecionado.label} (${disparoManual.forma}) - ${disparoManual.motivo.trim()}`
+      : `${cofreSelecionado.label} (${disparoManual.forma})`;
+
+    await adicionarTransacaoManual(e, {
       tipo: disparoManual.tipo,
-      origem_caixa: 'faturado',
-      desc: `[COFRE] ${disparoManual.destino.trim()}`,
+      origem_caixa: 'cofre',
+      cofre_id: cofreSelecionado.id,
+      desc: descTexto,
       valor: valorNum.toFixed(2),
       forma: disparoManual.forma
     });
 
-    setTimeout(() => {
-      const formTemp = document.getElementById('form-disparo-cofre-hidden');
-      if (formTemp) formTemp.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    }, 0);
-
-    setDisparoManual({ destino: '', valor: '', forma: 'Pix', tipo: 'saida' });
+    setDisparoManual({
+      cofre_id: disparoManual.cofre_id,
+      forma: disparoManual.forma,
+      motivo: '',
+      valor: '',
+      tipo: 'saida'
+    });
   };
+
+  const formatarDescricaoLimpa = (desc = '') =>
+    desc
+      .replace(/^\[TROCO\]\s*/i, '')
+      .replace(/^\[COFRE(?::[^\]]+)?\]\s*/i, '')
+      .trim();
 
   return (
     <div className="space-y-5">
@@ -225,51 +225,72 @@ export default function AbaCaixa({
                   Sub-aba de Cofres — {infoUnidadeAtual.nome}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  5% automático sobre Pix, Débito e Crédito (taxas da máquina à parte) + disparos manuais antes do fechamento.
+                  Cofre Automático (5% sobre Pix, Débito e Crédito; taxas da máquina à parte) + 3 Cofres Manuais conectados ao caixa de fluxo e ao fechamento.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-              <span className="text-xs text-slate-400 block">Base Elegível (Pix / Débito / Crédito)</span>
-              <p className="text-lg font-bold text-slate-100 mt-1">R$ {baseElegivelCofre5.toFixed(2)}</p>
-              <span className="text-[10px] text-slate-500">Taxas da máquina permanecem à parte</span>
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="bg-amber-950/30 p-3.5 rounded-xl border border-amber-500/40">
               <span className="text-xs text-amber-300 font-semibold block">Cofre Automático (5%)</span>
               <p className="text-xl font-bold text-amber-400 mt-1">R$ {valorCofreAutomatico5.toFixed(2)}</p>
-              <span className="text-[10px] text-amber-200/70">Calculado automaticamente no período</span>
+              <span className="text-[10px] text-amber-200/70">Base Pix/Déb/Créd: R$ {baseElegivelCofre5.toFixed(2)}</span>
+            </div>
+
+            <div className="bg-slate-950 p-3.5 rounded-xl border border-sky-800/70">
+              <span className="text-xs text-sky-300 font-semibold block">1. Cartão de Crédito</span>
+              <p className="text-lg font-bold text-sky-400 mt-1">R$ {guardadoCofreCartao.toFixed(2)}</p>
+              <span className="text-[10px] text-slate-500">Reservado no cofre</span>
+            </div>
+
+            <div className="bg-slate-950 p-3.5 rounded-xl border border-emerald-800/70">
+              <span className="text-xs text-emerald-300 font-semibold block">2. Contas Mensais</span>
+              <p className="text-lg font-bold text-emerald-400 mt-1">R$ {guardadoCofreContas.toFixed(2)}</p>
+              <span className="text-[10px] text-slate-500">Reservado no cofre</span>
+            </div>
+
+            <div className="bg-slate-950 p-3.5 rounded-xl border border-purple-800/70">
+              <span className="text-xs text-purple-300 font-semibold block">3. Outro Cofre</span>
+              <p className="text-lg font-bold text-purple-400 mt-1">R$ {guardadoCofreOutro.toFixed(2)}</p>
+              <span className="text-[10px] text-slate-500">Reservado no cofre</span>
             </div>
 
             <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
-              <span className="text-xs text-slate-400 block">Movimentação Manual em Cofres</span>
-              <p className="text-lg font-bold text-sky-400 mt-1">R$ {Math.abs(totalDisparosManuais).toFixed(2)}</p>
-              <span className="text-[10px] text-slate-500">{disparosCofre.length} disparo(s) registrado(s)</span>
+              <span className="text-xs text-slate-400 block">Total em Cofres Manuais</span>
+              <p className="text-lg font-bold text-slate-100 mt-1">R$ {totalReservadoCofresManuais.toFixed(2)}</p>
+              <span className="text-[10px] text-slate-500">{transacoesCofreManual.length} lançamento(s)</span>
             </div>
           </div>
 
-          <form
-            id="form-disparo-cofre-hidden"
-            onSubmit={adicionarTransacaoManual}
-            className="hidden"
-          />
-
           <form onSubmit={registrarDisparoManualCofre} className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-3">
             <span className="text-xs font-bold uppercase text-sky-400 flex items-center gap-1.5">
-              <Send size={13} /> Disparo Manual Variável (Antes do Fechamento do Dia)
+              <Send size={13} /> Disparo Manual para um dos 3 Cofres (Retira/Devolve ao Caixa de Fluxo)
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <input
-                type="text"
-                placeholder="Destino / Motivo (Ex: Cartão / Fatura da Vó) *"
-                required
-                value={disparoManual.destino}
-                onChange={(e) => setDisparoManual({ ...disparoManual, destino: e.target.value })}
-                className="sm:col-span-2 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
-              />
+              <select
+                value={disparoManual.cofre_id}
+                onChange={(e) => setDisparoManual({ ...disparoManual, cofre_id: e.target.value })}
+                className="bg-slate-900 border border-amber-600/60 rounded-lg px-3 py-2 text-xs text-amber-300 font-bold"
+              >
+                {cofresManuaisFixos.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    Cofre: {c.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={disparoManual.forma}
+                onChange={(e) => setDisparoManual({ ...disparoManual, forma: e.target.value })}
+                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 font-semibold"
+              >
+                <option value="Pix">Origem: Pix</option>
+                <option value="Cartão de Débito">Origem: Cartão de Débito</option>
+                <option value="Cartão de Crédito">Origem: Cartão de Crédito</option>
+                <option value="Dinheiro">Origem: Dinheiro</option>
+              </select>
+
               <input
                 type="number"
                 step="0.01"
@@ -280,17 +301,16 @@ export default function AbaCaixa({
                 onChange={(e) => setDisparoManual({ ...disparoManual, valor: e.target.value })}
                 className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-amber-300 font-bold"
               />
-              <select
-                value={disparoManual.forma}
-                onChange={(e) => setDisparoManual({ ...disparoManual, forma: e.target.value })}
-                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200"
-              >
-                <option value="Pix">Pix</option>
-                <option value="Dinheiro">Dinheiro</option>
-                <option value="Cartão de Crédito">Cartão de Crédito</option>
-                <option value="Cartão de Débito">Cartão de Débito</option>
-              </select>
+
+              <input
+                type="text"
+                placeholder="Observação / Detalhe (opcional)"
+                value={disparoManual.motivo}
+                onChange={(e) => setDisparoManual({ ...disparoManual, motivo: e.target.value })}
+                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
+              />
             </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex gap-2">
                 <button
@@ -302,7 +322,7 @@ export default function AbaCaixa({
                       : 'bg-slate-900 border-slate-800 text-slate-400'
                   }`}
                 >
-                  Disparar / Guardar (-)
+                  Guardar no Cofre / Retirar do Fluxo (-)
                 </button>
                 <button
                   type="button"
@@ -313,14 +333,14 @@ export default function AbaCaixa({
                       : 'bg-slate-900 border-slate-800 text-slate-400'
                   }`}
                 >
-                  Resgatar / Entrada (+)
+                  Resgatar do Cofre / Voltar p/ Fluxo (+)
                 </button>
               </div>
               <button
                 type="submit"
                 className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-lg text-xs"
               >
-                Registrar Disparo
+                Confirmar Disparo
               </button>
             </div>
           </form>
@@ -419,25 +439,44 @@ export default function AbaCaixa({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select
                   value={novaTransacao.origem_caixa}
-                  onChange={(e) => setNovaTransacao({
-                    ...novaTransacao,
-                    origem_caixa: e.target.value,
-                    forma: e.target.value === 'troco' ? 'Dinheiro' : novaTransacao.forma
-                  })}
+                  onChange={(e) => {
+                    const novoModo = e.target.value;
+                    setNovaTransacao({
+                      ...novaTransacao,
+                      origem_caixa: novoModo,
+                      forma: novoModo === 'troco' ? 'Dinheiro' : novaTransacao.forma,
+                      cofre_id: novoModo === 'cofre' ? (novaTransacao.cofre_id || 'cartao_credito') : ''
+                    });
+                  }}
                   className="bg-slate-900 border border-sky-700 rounded-lg px-3 py-2 text-xs font-bold text-sky-300"
                 >
                   <option value="faturado">Caixa: Faturado (Vendas)</option>
+                  <option value="cofre">Cofre Manual (3 Cofres)</option>
                   <option value="troco">Caixa: Troco (R$ {fundoTrocoBase})</option>
                 </select>
 
-                <select
-                  value={novaTransacao.tipo}
-                  onChange={(e) => setNovaTransacao({ ...novaTransacao, tipo: e.target.value })}
-                  className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs font-bold"
-                >
-                  <option value="saida">Retirada / Saída (-)</option>
-                  <option value="entrada">Entrada / Reposição (+)</option>
-                </select>
+                {novaTransacao.origem_caixa === 'cofre' ? (
+                  <select
+                    value={novaTransacao.cofre_id || 'cartao_credito'}
+                    onChange={(e) => setNovaTransacao({ ...novaTransacao, cofre_id: e.target.value })}
+                    className="bg-slate-900 border border-amber-600/60 rounded-lg px-3 py-2 text-xs font-bold text-amber-300"
+                  >
+                    {cofresManuaisFixos.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Cofre: {c.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <select
+                    value={novaTransacao.tipo}
+                    onChange={(e) => setNovaTransacao({ ...novaTransacao, tipo: e.target.value })}
+                    className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="saida">Retirada / Saída (-)</option>
+                    <option value="entrada">Entrada / Reposição (+)</option>
+                  </select>
+                )}
 
                 <select
                   value={novaTransacao.origem_caixa === 'troco' ? 'Dinheiro' : novaTransacao.forma}
@@ -449,14 +488,48 @@ export default function AbaCaixa({
                   <option>Pix</option>
                   <option>Cartão de Débito</option>
                   <option>Cartão de Crédito</option>
-                  <option>A Receber (Fiado)</option>
+                  {novaTransacao.origem_caixa !== 'cofre' && <option>A Receber (Fiado)</option>}
                 </select>
               </div>
+
+              {novaTransacao.origem_caixa === 'cofre' && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNovaTransacao({ ...novaTransacao, tipo: 'saida' })}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-bold border ${
+                      novaTransacao.tipo === 'saida'
+                        ? 'bg-red-950/60 border-red-500 text-red-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    Guardar no Cofre (-)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNovaTransacao({ ...novaTransacao, tipo: 'entrada' })}
+                    className={`flex-1 py-1.5 rounded-lg text-xs font-bold border ${
+                      novaTransacao.tipo === 'entrada'
+                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    Resgatar do Cofre (+)
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
-                  placeholder={novaTransacao.origem_caixa === 'troco' ? 'Motivo (Ex: Troco p/ cliente / Sangria troco)' : 'Descrição (Ex: Compra de chaves / Almoço)'}
-                  required
+                  placeholder={
+                    novaTransacao.origem_caixa === 'cofre'
+                      ? 'Detalhe da reserva (Ex: Fatura / Reserva)'
+                      : novaTransacao.origem_caixa === 'troco'
+                      ? 'Motivo (Ex: Troco p/ cliente / Sangria troco)'
+                      : 'Descrição (Ex: Compra de chaves / Almoço)'
+                  }
+                  required={novaTransacao.origem_caixa !== 'cofre'}
                   value={novaTransacao.desc}
                   onChange={(e) => setNovaTransacao({ ...novaTransacao, desc: e.target.value })}
                   className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm"
@@ -483,12 +556,17 @@ export default function AbaCaixa({
           <div className="space-y-2.5 max-h-[460px] overflow-y-auto">
             {transacoesFiltradas.map((t) => {
               const ehTrocoItem = isMovimentacaoTroco(t);
+              const cofreIdItem = identificarCofreManual(t);
+              const cofreLabelItem = cofreIdItem
+                ? (cofresManuaisFixos.find((c) => c.id === cofreIdItem)?.label || 'Cofre')
+                : null;
               const estiloPgto = obterEstiloFormaPagamento(t.forma);
+
               return (
                 <div
                   key={t.id}
                   className={`bg-slate-950 p-3 rounded-xl border text-xs space-y-2 ${estiloPgto.bordaCard} ${
-                    ehTrocoItem ? 'border-sky-800/70' : 'border-slate-800'
+                    cofreIdItem ? 'border-amber-700/60' : ehTrocoItem ? 'border-sky-800/70' : 'border-slate-800'
                   }`}
                 >
                   {transacaoEditando && transacaoEditando.id === t.id ? (
@@ -530,7 +608,7 @@ export default function AbaCaixa({
                       </div>
                       <input
                         type="text"
-                        value={transacaoEditando.desc.replace(/^\[TROCO\]\s*/i, '')}
+                        value={formatarDescricaoLimpa(transacaoEditando.desc)}
                         onChange={(e) => setTransacaoEditando({ ...transacaoEditando, desc: e.target.value })}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"
                       />
@@ -557,8 +635,14 @@ export default function AbaCaixa({
                     <>
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${ehTrocoItem ? 'bg-sky-950 text-sky-300 border border-sky-700/60' : 'bg-slate-800 text-slate-300'}`}>
-                            {ehTrocoItem ? 'Caixa Troco' : 'Faturado'}
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
+                            cofreLabelItem
+                              ? 'bg-amber-950 text-amber-300 border border-amber-600/60'
+                              : ehTrocoItem
+                              ? 'bg-sky-950 text-sky-300 border border-sky-700/60'
+                              : 'bg-slate-800 text-slate-300'
+                          }`}>
+                            {cofreLabelItem ? `Cofre: ${cofreLabelItem}` : ehTrocoItem ? 'Caixa Troco' : 'Faturado'}
                           </span>
                           <span className={`text-[11px] px-2 py-0.5 rounded-md font-extrabold border ${estiloPgto.badge}`}>
                             {t.forma || 'Outro'}
@@ -568,7 +652,7 @@ export default function AbaCaixa({
                           </span>
                         </div>
                         <p className="font-semibold text-slate-100 text-sm leading-snug break-words">
-                          {t.desc.replace(/^\[TROCO\]\s*/i, '')}
+                          {formatarDescricaoLimpa(t.desc)}
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-900 pt-2">
@@ -576,7 +660,7 @@ export default function AbaCaixa({
                           {t.tipo === 'entrada' ? '+' : '-'} R$ {Number(t.valor).toFixed(2)}
                         </span>
                         <div className="flex items-center gap-1.5">
-                          {t.tipo === 'entrada' && !ehTrocoItem && (
+                          {t.tipo === 'entrada' && !ehTrocoItem && !cofreLabelItem && (
                             <button
                               type="button"
                               onClick={() => abrirPortalNFSe({ cliente: 'Cliente', desc: t.desc, valor: t.valor })}
