@@ -1929,10 +1929,15 @@ export default function App() {
     });
   };
 
-  const faturamentoHoje = transacoesUnidade
+const faturamentoHoje = transacoesUnidade
     .filter((t) => !isMovimentacaoTroco(t) && t.tipo === 'entrada' && t.data === hojeStr && t.forma !== 'A Receber (Fiado)')
     .reduce((acc, t) => acc + Number(t.valor), 0);
 
+  const saidasHoje = transacoesUnidade
+    .filter((t) => !isMovimentacaoTroco(t) && t.tipo === 'saida' && t.data === hojeStr)
+    .reduce((acc, t) => acc + Number(t.valor), 0);
+
+  const saldoLiquidoHoje = faturamentoHoje - saidasHoje;
   const osPendentes = osUnidade.filter((o) => o.status !== 'concluida');
   const osConcluidas = osUnidade.filter((o) => o.status === 'concluida');
   const osExibidas = filtroStatusOS === 'pendente'
@@ -2256,10 +2261,30 @@ export default function App() {
         {abaAtiva === 'dashboard' && (
           <div className="space-y-5">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div onClick={() => setAbaAtiva('caixa')} className="cursor-pointer bg-slate-900 hover:border-emerald-500/50 transition p-3.5 rounded-xl border border-slate-800">
-                <span className="text-xs text-slate-400">Caixa Hoje ({unidadeAtiva === 'todas' ? '2 Pontos' : infoUnidadeAtual.nome.split(' ')[0]})</span>
-                <p className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">R$ {faturamentoHoje.toFixed(2)}</p>
-                <span className="text-[10px] text-slate-400">Troco atual: R$ {saldoTrocoAtual.toFixed(2)}</span>
+<div
+                onClick={() => {
+                  setAbaAtiva('caixa');
+                  setFiltroPeriodoCaixa('hoje');
+                }}
+                className="cursor-pointer bg-slate-900 hover:border-emerald-500/50 transition p-3.5 rounded-xl border border-slate-800"
+              >
+                <span className="text-xs text-slate-400">
+                  Caixa Hoje ({unidadeAtiva === 'todas' ? '2 Pontos' : infoUnidadeAtual.nome.split(' ')[0]})
+                </span>
+                <p className="text-xl sm:text-2xl font-bold text-emerald-400 mt-1">
+                  R$ {faturamentoHoje.toFixed(2)}
+                </p>
+                <div className="mt-1.5 pt-1.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                  <span className={saidasHoje > 0 ? 'text-red-400 font-bold' : 'text-slate-500'}>
+                    Saídas: -R$ {saidasHoje.toFixed(2)}
+                  </span>
+                  <span className={`font-bold ${saldoLiquidoHoje >= 0 ? 'text-amber-300' : 'text-red-400'}`}>
+                    Líquido: R$ {saldoLiquidoHoje.toFixed(2)}
+                  </span>
+                </div>
+                <span className="text-[10px] text-slate-400 block mt-1">
+                  Troco atual: R$ {saldoTrocoAtual.toFixed(2)}
+                </span>
               </div>
 
               <div onClick={() => setAbaAtiva('os')} className="cursor-pointer bg-slate-900 hover:border-amber-500/50 transition p-3.5 rounded-xl border border-slate-800">
