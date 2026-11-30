@@ -11,7 +11,8 @@ import {
   Receipt,
   Trash2,
   Search,
-  MessageCircle
+  MessageCircle,
+  Camera
 } from 'lucide-react';
 import ClienteAutocomplete from './ClienteAutocomplete';
 import { montarURLWhatsAppSeguro } from '../utils/formatters';
@@ -43,11 +44,15 @@ export default function AbaOS({
   criarOS,
   enviarDiretoParaFuncionario,
   concluirOS,
+  uploadFotoEvidencia,
   setComprovanteAtivo,
   abrirPortalNFSe,
   excluirOS
 }) {
   const [buscaOS, setBuscaOS] = useState('');
+  const [enviandoFotoForm, setEnviandoFotoForm] = useState(false);
+  const [fotoConclusaoPorOS, setFotoConclusaoPorOS] = useState({});
+  const [concluindoFotoId, setConcluindoFotoId] = useState(null);
 
   const termoLimpo = buscaOS.trim().toLowerCase();
   const osFiltradasBusca = termoLimpo
@@ -69,6 +74,53 @@ export default function AbaOS({
       return;
     }
     window.open(url, '_blank');
+  };
+
+  const handleSelecionarFotoForm = async (e) => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!arquivo) return;
+    if (typeof uploadFotoEvidencia !== 'function') {
+      mostrarToast('Função de upload de evidência não disponível.', 'erro');
+      return;
+    }
+    setEnviandoFotoForm(true);
+    const url = await uploadFotoEvidencia(arquivo);
+    setEnviandoFotoForm(false);
+    if (url) {
+      setNovaOS((prev) => ({ ...prev, foto_evidencia: url }));
+    }
+  };
+
+  const handleSelecionarFotoConclusao = async (osId, e) => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!arquivo) return;
+    if (typeof uploadFotoEvidencia !== 'function') {
+      mostrarToast('Função de upload de evidência não disponível.', 'erro');
+      return;
+    }
+    setConcluindoFotoId(osId);
+    const url = await uploadFotoEvidencia(arquivo);
+    setConcluindoFotoId(null);
+    if (url) {
+      setFotoConclusaoPorOS((prev) => ({ ...prev, [osId]: url }));
+    }
+  };
+
+  const obterFotoOS = (os) => {
+    const matchDesc = (os.desc || '').match(/Evidência:\s*(https?:\/\/\S+)/i);
+    return os.foto_evidencia || (matchDesc ? matchDesc[1].replace(/\)$/, '') : '');
+  };
+
+  const finalizarOSComEvidencia = async (os, formaRecebimento) => {
+    const fotoFinal = fotoConclusaoPorOS[os.id] || obterFotoOS(os) || '';
+    await concluirOS(os, formaRecebimento, fotoFinal);
+    setFotoConclusaoPorOS((prev) => {
+      const copia = { ...prev };
+      delete copia[os.id];
+      return copia;
+    });
   };
 
   return (
@@ -298,14 +350,63 @@ export default function AbaOS({
             />
           </div>
 
+          <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <Camera size={14} /> Foto de Evidência (Estado Final / Garantia)
+              </span>
+              <p className="text-[11px] text-slate-400">
+                Registra como o serviço ficou para resguardar a garantia contra alterações posteriores.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                <Camera size={14} className="text-amber-400" />
+                <span>{enviandoFotoForm ? 'Enviando...' : novaOS.foto_evidencia ? 'Trocar Foto' : 'Anexar Foto'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleSelecionarFotoForm}
+                  disabled={enviandoFotoForm}
+                  className="hidden"
+                />
+              </label>
+              {novaOS.foto_evidencia && (
+                <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-lg border border-emerald-500/40">
+                  <a href={novaOS.foto_evidencia} target="_blank" rel="noreferrer">
+                    <img
+                      src={novaOS.foto_evidencia}
+                      alt="Evidência da OS"
+                      className="w-10 h-10 object-cover rounded border border-slate-700"
+                    />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setNovaOS((prev) => ({ ...prev, foto_evidencia: '' }))}
+                    className="text-red-400 hover:text-red-300 p-1"
+                    title="Remover foto"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-2 pt-1">
-            <button type="submit" className={`${temaUnidade.botaoAtivo} font-bold px-5 py-2.5 rounded-lg text-xs sm:text-sm`}>
+            <button
+              type="submit"
+              disabled={enviandoFotoForm}
+              className={`${temaUnidade.botaoAtivo} font-bold px-5 py-2.5 rounded-lg text-xs sm:text-sm disabled:opacity-50`}
+            >
               Salvar OS
             </button>
             <button
               type="button"
+              disabled={enviandoFotoForm}
               onClick={() => criarOS(null, true)}
-              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm flex items-center gap-1.5"
+              className="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-4 py-2.5 rounded-lg text-xs sm:text-sm flex items-center gap-1.5 disabled:opacity-50"
             >
               <Send size={15} /> Salvar & Enviar pro Funcionário
             </button>
@@ -320,6 +421,7 @@ export default function AbaOS({
             : (os.chave_id ? [{ id: os.chave_id, nome: os.chave_id, qtd: os.qtd_copias }] : []);
 
           const nomeFuncExibido = os.funcionario_nome || funcionarioPadraoUnidade?.nome || '';
+          const fotoAtual = fotoConclusaoPorOS[os.id] || obterFotoOS(os);
 
           return (
             <div key={os.id} className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col justify-between space-y-3">
@@ -347,12 +449,49 @@ export default function AbaOS({
                     ))}
                   </div>
                 )}
+
+                {fotoAtual && (
+                  <div className="mt-2.5 flex items-center gap-2.5 bg-slate-950/90 p-2 rounded-lg border border-slate-800">
+                    <a href={fotoAtual} target="_blank" rel="noreferrer" className="shrink-0">
+                      <img
+                        src={fotoAtual}
+                        alt={`Evidência OS ${String(os.id).slice(-4)}`}
+                        className="w-12 h-12 object-cover rounded border border-slate-700"
+                      />
+                    </a>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-emerald-400 block">Evidência de Garantia</span>
+                      <a
+                        href={fotoAtual}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] text-sky-400 underline truncate block"
+                      >
+                        Abrir foto em tamanho real
+                      </a>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2 border-t border-slate-800 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-bold text-base text-amber-400">R$ {Number(os.valor).toFixed(2)}</span>
                   <div className="flex flex-wrap gap-1.5">
+                    {os.status !== 'concluida' && (
+                      <label className="cursor-pointer bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1 border border-slate-700">
+                        <Camera size={13} />
+                        <span>{concluindoFotoId === os.id ? 'Enviando...' : fotoAtual ? 'Foto OK' : 'Foto Final'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={(e) => handleSelecionarFotoConclusao(os.id, e)}
+                          disabled={concluindoFotoId === os.id}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
                     {os.tel && (
                       <button
                         type="button"
@@ -365,7 +504,7 @@ export default function AbaOS({
                     )}
                     <button
                       type="button"
-                      onClick={() => enviarDiretoParaFuncionario('os', os)}
+                      onClick={() => enviarDiretoParaFuncionario('os', { ...os, foto_evidencia: fotoAtual })}
                       className="bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow"
                     >
                       <Send size={13} /> Enviar p/ {nomeFuncExibido || 'Funcionário'}
@@ -378,15 +517,17 @@ export default function AbaOS({
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
-                        onClick={() => concluirOS(os, 'Pix')}
-                        className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1"
+                        disabled={concluindoFotoId === os.id}
+                        onClick={() => finalizarOSComEvidencia(os, 'Pix')}
+                        className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1 disabled:opacity-50"
                       >
                         <CheckCircle size={13} /> Concluir (Pago)
                       </button>
                       <button
                         type="button"
-                        onClick={() => concluirOS(os, 'A Receber (Fiado)')}
-                        className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-3 py-2 rounded-lg"
+                        disabled={concluindoFotoId === os.id}
+                        onClick={() => finalizarOSComEvidencia(os, 'A Receber (Fiado)')}
+                        className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-3 py-2 rounded-lg disabled:opacity-50"
                       >
                         Fiado
                       </button>
@@ -403,6 +544,7 @@ export default function AbaOS({
                           total: os.valor,
                           forma: 'Pix',
                           garantia: '90 dias',
+                          fotoEvidencia: fotoAtual,
                           unidade: os.unidade || unidadeOperacional
                         })}
                         className="bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1"
