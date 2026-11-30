@@ -1036,8 +1036,7 @@ export default function App() {
     const custoTotalMateriais = novaOS.itens_usados.reduce((acc, m) => acc + Number(m.custo || 0) * Number(m.qtd || 1), 0);
     const detalheTecnico = [
       novaOS.garantia ? `Garantia: ${novaOS.garantia}` : '',
-      novaOS.obs_tecnica ? `Obs: ${novaOS.obs_tecnica}` : '',
-      novaOS.foto_evidencia ? `Evidência: ${novaOS.foto_evidencia}` : ''
+      novaOS.obs_tecnica ? `Obs: ${novaOS.obs_tecnica}` : ''
     ].filter(Boolean).join(' | ');
 
     const descCompleta = detalheTecnico ? `${novaOS.desc} (${detalheTecnico})` : novaOS.desc;
@@ -1067,11 +1066,14 @@ export default function App() {
       const { foto_evidencia, ...itemSemFoto } = itemOSCompleto;
       const resSemFoto = await supabase.from('ordens_servico').insert([itemSemFoto]);
       if (resSemFoto.error) {
+        const descComEvidenciaFallback = itemOSCompleto.foto_evidencia
+          ? `${itemOSCompleto.desc} | Evidência: ${itemOSCompleto.foto_evidencia}`
+          : itemOSCompleto.desc;
         const itemOSBasico = {
           id: itemOSCompleto.id,
           cliente: itemOSCompleto.cliente,
           tel: itemOSCompleto.tel,
-          desc: `${itemOSCompleto.desc}${itemOSCompleto.endereco ? ` | End: ${itemOSCompleto.endereco}` : ''}`,
+          desc: `${descComEvidenciaFallback}${itemOSCompleto.endereco ? ` | End: ${itemOSCompleto.endereco}` : ''}`,
           valor: itemOSCompleto.valor,
           custo_insumo: itemOSCompleto.custo_insumo,
           chave_id: itemOSCompleto.chave_id,
@@ -1105,10 +1107,18 @@ export default function App() {
   const concluirOS = async (os, formaRecebimento = 'Pix', fotoFinalUrl = '') => {
     if (os.status === 'concluida') return;
     const evidenciaFinal = fotoFinalUrl || os.foto_evidencia || '';
-    const updatePayload = evidenciaFinal ? { status: 'concluida', foto_evidencia: evidenciaFinal } : { status: 'concluida' };
+    const descAtualizada =
+      fotoFinalUrl && !(os.desc || '').includes(fotoFinalUrl)
+        ? `${os.desc} | Evidência: ${fotoFinalUrl}`
+        : os.desc;
+
+    const updatePayload = evidenciaFinal
+      ? { status: 'concluida', foto_evidencia: evidenciaFinal, desc: descAtualizada }
+      : { status: 'concluida' };
+
     const { error: errOs } = await supabase.from('ordens_servico').update(updatePayload).eq('id', os.id);
     if (errOs && evidenciaFinal) {
-      await supabase.from('ordens_servico').update({ status: 'concluida' }).eq('id', os.id);
+      await supabase.from('ordens_servico').update({ status: 'concluida', desc: descAtualizada }).eq('id', os.id);
     }
 
     const listaMat = Array.isArray(os.itens_usados) && os.itens_usados.length > 0
@@ -1233,12 +1243,15 @@ export default function App() {
       const { foto_evidencia, ...itemSemFoto } = itemAg;
       const resSemFoto = await supabase.from('agendamentos').insert([itemSemFoto]);
       if (resSemFoto.error) {
+        const servicoComEvidenciaFallback = itemAg.foto_evidencia
+          ? `${itemAg.servico} | Evidência: ${itemAg.foto_evidencia}`
+          : itemAg.servico;
         const itemAgBasico = {
           id: itemAg.id,
           cliente: itemAg.cliente,
           tel: itemAg.tel,
           endereco: itemAg.endereco,
-          servico: itemAg.servico,
+          servico: servicoComEvidenciaFallback,
           data: itemAg.data,
           hora: itemAg.hora,
           taxa_deslocamento: itemAg.taxa_deslocamento,
@@ -1263,10 +1276,18 @@ export default function App() {
 
   const concluirAgendamento = async (ag, formaRecebimento = 'Pix', fotoFinalUrl = '') => {
     const evidenciaFinal = fotoFinalUrl || ag.foto_evidencia || '';
-    const updatePayload = evidenciaFinal ? { status: 'concluido', foto_evidencia: evidenciaFinal } : { status: 'concluido' };
+    const servicoAtualizado =
+      fotoFinalUrl && !(ag.servico || '').includes(fotoFinalUrl)
+        ? `${ag.servico} | Evidência: ${fotoFinalUrl}`
+        : ag.servico;
+
+    const updatePayload = evidenciaFinal
+      ? { status: 'concluido', foto_evidencia: evidenciaFinal, servico: servicoAtualizado }
+      : { status: 'concluido' };
+
     const { error: errAg } = await supabase.from('agendamentos').update(updatePayload).eq('id', ag.id);
     if (errAg && evidenciaFinal) {
-      await supabase.from('agendamentos').update({ status: 'concluido' }).eq('id', ag.id);
+      await supabase.from('agendamentos').update({ status: 'concluido', servico: servicoAtualizado }).eq('id', ag.id);
     }
 
     const listaMat = Array.isArray(ag.itens_usados) ? ag.itens_usados : [];
