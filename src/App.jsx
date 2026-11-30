@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabase';
 import { montarURLWhatsAppSeguro } from './utils/formatters';
+import { enviarFotoEvidencia } from './utils/evidencias';
 import ConfirmModal from './components/ConfirmModal';
 import ModalFechamento from './components/ModalFechamento';
 import AbaPDV from './components/AbaPDV';
@@ -147,7 +148,8 @@ export default function App() {
     forma_pgto: 'Receber na Entrega (Pix/Cartão)',
     garantia: '90 dias', obs_tecnica: '',
     funcionario_id: '',
-    itens_usados: []
+    itens_usados: [],
+    foto_evidencia: ''
   });
   const [itemTempOS, setItemTempOS] = useState({ chave_id: '', qtd: 1 });
 
@@ -155,7 +157,8 @@ export default function App() {
     cliente: '', tel: '', endereco: '', servico: '', data: '', hora: '',
     taxa_deslocamento: 0, valor_estimado: 80,
     funcionario_id: '',
-    itens_usados: []
+    itens_usados: [],
+    foto_evidencia: ''
   });
   const [itemTempAg, setItemTempAg] = useState({ chave_id: '', qtd: 1 });
 
@@ -210,6 +213,19 @@ export default function App() {
   const isMovimentacaoTroco = (t) => {
     if (t.origem_caixa === 'troco') return true;
     return (t.desc || '').startsWith('[TROCO]');
+  };
+
+  const uploadFotoEvidencia = async (arquivo, pasta = 'os') => {
+    if (!arquivo) return '';
+    try {
+      const url = await enviarFotoEvidencia(supabase, arquivo, pasta);
+      mostrarToast('Foto de evidência anexada!');
+      return url;
+    } catch (err) {
+      console.error('Erro no upload de evidência:', err);
+      mostrarToast('Não foi possível enviar a foto para o Storage.', 'erro');
+      return '';
+    }
   };
 
   const carregarDados = async (silencioso = false) => {
@@ -409,6 +425,7 @@ export default function App() {
     ];
 
     if (dados.garantia) linhas.push(`*Garantia:* ${dados.garantia}`);
+    if (dados.fotoEvidencia) linhas.push(`*Evidencia do Servico:* ${dados.fotoEvidencia}`);
     if (dados.obs) linhas.push(`*Obs:* ${dados.obs}`);
     linhas.push(``, `_Guarde este comprovante para sua garantia. Obrigado pela preferencia!_`);
 
@@ -457,11 +474,12 @@ export default function App() {
         ``,
         `*MATERIAIS / CHAVES SEPARADAS:*`,
         `${listaMat}`,
+        registro.foto_evidencia ? `*Foto Evidencia:* ${registro.foto_evidencia}` : null,
         `----------------------------------`,
         `*FINANCEIRO / COBRANCA:*`,
         `*Valor Total:* R$ ${Number(registro.valor || 0).toFixed(2)}`,
         `*Condicao de Pagamento:* ${registro.forma_pgto || 'Receber na Entrega'}`
-      ].join('\n');
+      ].filter(Boolean).join('\n');
 
       abrirWhatsAppSeguro(telFunc, mensagemOS);
     } else {
@@ -482,10 +500,11 @@ export default function App() {
         ``,
         `*MATERIAIS / PECAS:*`,
         `${listaMat}`,
+        registro.foto_evidencia ? `*Foto Evidencia:* ${registro.foto_evidencia}` : null,
         `----------------------------------`,
         `*FINANCEIRO / COBRANCA:*`,
         `*Valor Total a Cobrar:* R$ ${totalSoc.toFixed(2)}`
-      ].join('\n');
+      ].filter(Boolean).join('\n');
 
       abrirWhatsAppSeguro(telFunc, mensagemSocorro);
     }
@@ -1017,7 +1036,8 @@ export default function App() {
     const custoTotalMateriais = novaOS.itens_usados.reduce((acc, m) => acc + Number(m.custo || 0) * Number(m.qtd || 1), 0);
     const detalheTecnico = [
       novaOS.garantia ? `Garantia: ${novaOS.garantia}` : '',
-      novaOS.obs_tecnica ? `Obs: ${novaOS.obs_tecnica}` : ''
+      novaOS.obs_tecnica ? `Obs: ${novaOS.obs_tecnica}` : '',
+      novaOS.foto_evidencia ? `Evidência: ${novaOS.foto_evidencia}` : ''
     ].filter(Boolean).join(' | ');
 
     const descCompleta = detalheTecnico ? `${novaOS.desc} (${detalheTecnico})` : novaOS.desc;
@@ -1036,6 +1056,7 @@ export default function App() {
       forma_pgto: novaOS.forma_pgto || 'Receber na Entrega',
       funcionario_nome: funcObj?.nome || '',
       funcionario_tel: funcObj?.tel || '',
+      foto_evidencia: novaOS.foto_evidencia || '',
       status: 'pendente',
       data: hojeStr,
       unidade: unidadeOperacional
@@ -1043,19 +1064,23 @@ export default function App() {
 
     const { error } = await supabase.from('ordens_servico').insert([itemOSCompleto]);
     if (error) {
-      const itemOSBasico = {
-        id: itemOSCompleto.id,
-        cliente: itemOSCompleto.cliente,
-        tel: itemOSCompleto.tel,
-        desc: `${itemOSCompleto.desc}${itemOSCompleto.endereco ? ` | End: ${itemOSCompleto.endereco}` : ''}`,
-        valor: itemOSCompleto.valor,
-        custo_insumo: itemOSCompleto.custo_insumo,
-        chave_id: itemOSCompleto.chave_id,
-        qtd_copias: itemOSCompleto.qtd_copias,
-        status: 'pendente',
-        data: itemOSCompleto.data
-      };
-      await supabase.from('ordens_servico').insert([itemOSBasico]);
+      const { foto_evidencia, ...itemSemFoto } = itemOSCompleto;
+      const resSemFoto = await supabase.from('ordens_servico').insert([itemSemFoto]);
+      if (resSemFoto.error) {
+        const itemOSBasico = {
+          id: itemOSCompleto.id,
+          cliente: itemOSCompleto.cliente,
+          tel: itemOSCompleto.tel,
+          desc: `${itemOSCompleto.desc}${itemOSCompleto.endereco ? ` | End: ${itemOSCompleto.endereco}` : ''}`,
+          valor: itemOSCompleto.valor,
+          custo_insumo: itemOSCompleto.custo_insumo,
+          chave_id: itemOSCompleto.chave_id,
+          qtd_copias: itemOSCompleto.qtd_copias,
+          status: 'pendente',
+          data: itemOSCompleto.data
+        };
+        await supabase.from('ordens_servico').insert([itemOSBasico]);
+      }
     }
 
     await garantirCadastroCliente(itemOSCompleto.cliente, itemOSCompleto.tel, itemOSCompleto.endereco, `OS: ${descCompleta}`);
@@ -1069,16 +1094,22 @@ export default function App() {
       forma_pgto: 'Receber na Entrega (Pix/Cartão)',
       garantia: '90 dias', obs_tecnica: '',
       funcionario_id: '',
-      itens_usados: []
+      itens_usados: [],
+      foto_evidencia: ''
     });
     toggleForm('os', false);
     mostrarToast('Ordem de Serviço emitida!');
     carregarDados(true);
   };
 
-  const concluirOS = async (os, formaRecebimento = 'Pix') => {
+  const concluirOS = async (os, formaRecebimento = 'Pix', fotoFinalUrl = '') => {
     if (os.status === 'concluida') return;
-    await supabase.from('ordens_servico').update({ status: 'concluida' }).eq('id', os.id);
+    const evidenciaFinal = fotoFinalUrl || os.foto_evidencia || '';
+    const updatePayload = evidenciaFinal ? { status: 'concluida', foto_evidencia: evidenciaFinal } : { status: 'concluida' };
+    const { error: errOs } = await supabase.from('ordens_servico').update(updatePayload).eq('id', os.id);
+    if (errOs && evidenciaFinal) {
+      await supabase.from('ordens_servico').update({ status: 'concluida' }).eq('id', os.id);
+    }
 
     const listaMat = Array.isArray(os.itens_usados) && os.itens_usados.length > 0
       ? os.itens_usados
@@ -1131,6 +1162,7 @@ export default function App() {
       forma: formaRecebimento,
       obs: os.endereco ? `Local: ${os.endereco}` : '',
       garantia: '90 dias',
+      fotoEvidencia: evidenciaFinal,
       unidade: os.unidade || unidadeOperacional
     });
 
@@ -1191,25 +1223,30 @@ export default function App() {
       itens_usados: novoAgendamento.itens_usados,
       funcionario_nome: funcObj?.nome || '',
       funcionario_tel: funcObj?.tel || '',
+      foto_evidencia: novoAgendamento.foto_evidencia || '',
       status: 'agendado',
       unidade: unidadeOperacional
     };
 
     const { error } = await supabase.from('agendamentos').insert([itemAg]);
     if (error) {
-      const itemAgBasico = {
-        id: itemAg.id,
-        cliente: itemAg.cliente,
-        tel: itemAg.tel,
-        endereco: itemAg.endereco,
-        servico: itemAg.servico,
-        data: itemAg.data,
-        hora: itemAg.hora,
-        taxa_deslocamento: itemAg.taxa_deslocamento,
-        valor_estimado: itemAg.valor_estimado,
-        status: 'agendado'
-      };
-      await supabase.from('agendamentos').insert([itemAgBasico]);
+      const { foto_evidencia, ...itemSemFoto } = itemAg;
+      const resSemFoto = await supabase.from('agendamentos').insert([itemSemFoto]);
+      if (resSemFoto.error) {
+        const itemAgBasico = {
+          id: itemAg.id,
+          cliente: itemAg.cliente,
+          tel: itemAg.tel,
+          endereco: itemAg.endereco,
+          servico: itemAg.servico,
+          data: itemAg.data,
+          hora: itemAg.hora,
+          taxa_deslocamento: itemAg.taxa_deslocamento,
+          valor_estimado: itemAg.valor_estimado,
+          status: 'agendado'
+        };
+        await supabase.from('agendamentos').insert([itemAgBasico]);
+      }
     }
 
     await garantirCadastroCliente(itemAg.cliente, itemAg.tel, itemAg.endereco, `Socorro: ${itemAg.servico}`);
@@ -1218,14 +1255,19 @@ export default function App() {
       enviarDiretoParaFuncionario('socorro', itemAg);
     }
 
-    setNovoAgendamento({ cliente: '', tel: '', endereco: '', servico: '', data: '', hora: '', taxa_deslocamento: 0, valor_estimado: 80, funcionario_id: '', itens_usados: [] });
+    setNovoAgendamento({ cliente: '', tel: '', endereco: '', servico: '', data: '', hora: '', taxa_deslocamento: 0, valor_estimado: 80, funcionario_id: '', itens_usados: [], foto_evidencia: '' });
     toggleForm('agenda', false);
     mostrarToast('Socorro agendado!');
     carregarDados(true);
   };
 
-  const concluirAgendamento = async (ag, formaRecebimento = 'Pix') => {
-    await supabase.from('agendamentos').update({ status: 'concluido' }).eq('id', ag.id);
+  const concluirAgendamento = async (ag, formaRecebimento = 'Pix', fotoFinalUrl = '') => {
+    const evidenciaFinal = fotoFinalUrl || ag.foto_evidencia || '';
+    const updatePayload = evidenciaFinal ? { status: 'concluido', foto_evidencia: evidenciaFinal } : { status: 'concluido' };
+    const { error: errAg } = await supabase.from('agendamentos').update(updatePayload).eq('id', ag.id);
+    if (errAg && evidenciaFinal) {
+      await supabase.from('agendamentos').update({ status: 'concluido' }).eq('id', ag.id);
+    }
 
     const listaMat = Array.isArray(ag.itens_usados) ? ag.itens_usados : [];
     const valorTotalSocorro = Number(ag.valor_estimado) + Number(ag.taxa_deslocamento);
@@ -1274,6 +1316,7 @@ export default function App() {
       forma: formaRecebimento,
       obs: `Endereco atendido: ${ag.endereco}`,
       garantia: '90 dias',
+      fotoEvidencia: evidenciaFinal,
       unidade: ag.unidade || unidadeOperacional
     });
 
@@ -2571,6 +2614,7 @@ export default function App() {
             criarOS={criarOS}
             enviarDiretoParaFuncionario={enviarDiretoParaFuncionario}
             concluirOS={concluirOS}
+            uploadFotoEvidencia={(arq) => uploadFotoEvidencia(arq, 'os')}
             setComprovanteAtivo={setComprovanteAtivo}
             abrirPortalNFSe={abrirPortalNFSe}
             excluirOS={excluirOS}
@@ -2604,6 +2648,7 @@ export default function App() {
             criarAgendamento={criarAgendamento}
             enviarDiretoParaFuncionario={enviarDiretoParaFuncionario}
             concluirAgendamento={concluirAgendamento}
+            uploadFotoEvidencia={(arq) => uploadFotoEvidencia(arq, 'socorros')}
             setComprovanteAtivo={setComprovanteAtivo}
             excluirAgendamento={excluirAgendamento}
           />
