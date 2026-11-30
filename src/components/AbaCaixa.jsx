@@ -63,7 +63,6 @@ export default function AbaCaixa({
     { id: 'outro_cofre', label: 'Outro Cofre' }
   ],
   identificarCofreManual = () => null,
-  isMovimentacaoCofreManual = () => false,
   baseElegivelCofre5 = 0,
   valorCofreAutomatico5 = 0,
   guardadoCofreCartao = 0,

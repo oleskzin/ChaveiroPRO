@@ -173,13 +173,13 @@ export default function App() {
   const [clienteHistoricoSelecionado, setClienteHistoricoSelecionado] = useState(null);
 
   const [novaTransacao, setNovaTransacao] = useState({
-    tipo: 'saida',
-    origem_caixa: 'faturado',
-    cofre_id: 'cartao_credito',
-    desc: '',
-    valor: '',
-    forma: 'Pix'
-  });
+  tipo: 'saida',
+  origem_caixa: 'faturado',
+  cofre_id: '',
+  desc: '',
+  valor: '',
+  forma: 'Pix'
+});
   const [transacaoEditando, setTransacaoEditando] = useState(null);
   const [novaConta, setNovaConta] = useState({ desc: '', valor: '', vencimento: '' });
   const [filtroPeriodoCaixa, setFiltroPeriodoCaixa] = useState('hoje');
@@ -1461,7 +1461,7 @@ export default function App() {
     }
 
     const ehTroco = dadosBase.origem_caixa === 'troco';
-    const ehCofre = dadosBase.origem_caixa === 'cofre' || Boolean(dadosBase.cofre_id);
+    const ehCofre = dadosBase.origem_caixa === 'cofre';
     const cofreObj = COFRES_MANUAIS_FIXOS.find((c) => c.id === (dadosBase.cofre_id || 'outro_cofre')) || COFRES_MANUAIS_FIXOS[2];
 
     const descLimpa = dadosBase.desc
