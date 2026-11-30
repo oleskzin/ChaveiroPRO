@@ -1,3 +1,10 @@
+import {
+  Wrench, Package, DollarSign, Calendar, Users, FileText,
+  Trash2, CheckCircle, RefreshCw, ShoppingCart, Share2,
+  AlertCircle, X, LayoutDashboard, Zap, Clock, Award,
+  Calculator, Settings, UserCheck, FolderClock, ExternalLink,
+  Receipt, ClipboardCheck, Sun, Moon
+} from 'lucide-react';
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabase';
 import { montarURLWhatsAppSeguro } from './utils/formatters';
@@ -29,6 +36,21 @@ export const COFRES_MANUAIS_FIXOS = [
 export default function App() {
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
   const [unidadeAtiva, setUnidadeAtiva] = useState('ponto1');
+  const [temaVisual, setTemaVisual] = useState(() => {
+  try {
+    return localStorage.getItem('luisinho_tema_visual') || 'dark';
+  } catch {
+    return 'dark';
+  }
+});
+
+const alternarTemaVisual = () => {
+  const proximo = temaVisual === 'dark' ? 'light' : 'dark';
+  setTemaVisual(proximo);
+  try {
+    localStorage.setItem('luisinho_tema_visual', proximo);
+  } catch {}
+};
   const [loading, setLoading] = useState(false);
   const [erroConexao, setErroConexao] = useState(null);
 
