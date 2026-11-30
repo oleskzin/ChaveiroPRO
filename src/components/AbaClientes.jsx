@@ -5,7 +5,8 @@ import {
   Phone,
   MapPin,
   Edit2,
-  Trash2
+  Trash2,
+  Search
 } from 'lucide-react';
 
 export default function AbaClientes({
@@ -25,16 +26,33 @@ export default function AbaClientes({
   clienteHistoricoSelecionado,
   setClienteHistoricoSelecionado
 }) {
-  const clientesFiltrados = clientes.filter(
-    (c) =>
-      c.nome.toLowerCase().includes(buscaClienteCrm.toLowerCase()) ||
-      (c.tel || '').includes(buscaClienteCrm) ||
-      (c.obs || '').toLowerCase().includes(buscaClienteCrm.toLowerCase())
-  );
+  const termo = (buscaClienteCrm || '').trim().toLowerCase();
+
+  const clientesFiltrados = clientes.filter((c) => {
+    if (!termo) return true;
+
+    const bateDados =
+      (c.nome || '').toLowerCase().includes(termo) ||
+      (c.tel || '').toLowerCase().includes(termo) ||
+      (c.endereco || '').toLowerCase().includes(termo) ||
+      (c.tipo || '').toLowerCase().includes(termo) ||
+      (c.obs || '').toLowerCase().includes(termo);
+
+    if (bateDados) return true;
+
+    const nomeCli = (c.nome || '').trim().toLowerCase();
+    if (!nomeCli) return false;
+
+    return (transacoes || []).some(
+      (t) =>
+        (t.desc || '').toLowerCase().includes(nomeCli) &&
+        (t.desc || '').toLowerCase().includes(termo)
+    );
+  });
 
   const historicoCliente = clienteHistoricoSelecionado
-    ? transacoes.filter((t) =>
-        t.desc.toLowerCase().includes(clienteHistoricoSelecionado.nome.toLowerCase())
+    ? (transacoes || []).filter((t) =>
+        (t.desc || '').toLowerCase().includes((clienteHistoricoSelecionado.nome || '').toLowerCase())
       )
     : [];
 
@@ -42,7 +60,7 @@ export default function AbaClientes({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className={`font-bold text-base ${temaUnidade.textoDestaque}`}>
-          Base de Clientes ({clientes.length})
+          Base de Clientes ({clientesFiltrados.length}{termo ? ` de ${clientes.length}` : ''})
         </h2>
         <button
           type="button"
@@ -152,12 +170,13 @@ export default function AbaClientes({
 
       <div className="space-y-3">
         <div className="relative">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             type="text"
-            placeholder="Pesquisar cliente por nome, telefone ou observação..."
+            placeholder="Busca unificada: nome, telefone, endereço, placa, fechadura ou serviço já feito..."
             value={buscaClienteCrm}
             onChange={(e) => setBuscaClienteCrm(e.target.value)}
-            className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-4 pr-10 py-2.5 text-sm"
+            className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-10 pr-10 py-2.5 text-sm"
           />
           {buscaClienteCrm && (
             <button
@@ -171,44 +190,57 @@ export default function AbaClientes({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {clientesFiltrados.map((c) => (
-            <div key={c.id} className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col justify-between gap-3">
-              <div className="flex justify-between items-start gap-2">
-                <div className="min-w-0">
-                  <span className="text-[10px] bg-slate-800 text-amber-400 px-2 py-0.5 rounded">{c.tipo}</span>
-                  <h3 className="font-bold text-base mt-1 truncate">{c.nome}</h3>
-                  <p className="text-xs text-slate-400 mt-1 flex items-center gap-1"><Phone size={12} /> {c.tel || 'Sem telefone'}</p>
-                  <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1"><MapPin size={12} /> {c.endereco || 'Sem endereço'}</p>
-                  {c.obs && <p className="text-xs text-amber-300/80 mt-1 break-words">{c.obs}</p>}
+          {clientesFiltrados.map((c) => {
+            const qtdServicos = (transacoes || []).filter((t) =>
+              (t.desc || '').toLowerCase().includes((c.nome || '').toLowerCase())
+            ).length;
+
+            return (
+              <div key={c.id} className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col justify-between gap-3">
+                <div className="flex justify-between items-start gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] bg-slate-800 text-amber-400 px-2 py-0.5 rounded">{c.tipo}</span>
+                      {qtdServicos > 0 && (
+                        <span className="text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800/60 px-2 py-0.5 rounded">
+                          {qtdServicos} {qtdServicos === 1 ? 'registo' : 'registos'}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-bold text-base mt-1 truncate">{c.nome}</h3>
+                    <p className="text-xs text-slate-400 mt-1 flex items-center gap-1"><Phone size={12} /> {c.tel || 'Sem telefone'}</p>
+                    <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1"><MapPin size={12} /> {c.endereco || 'Sem endereço'}</p>
+                    {c.obs && <p className="text-xs text-amber-300/80 mt-1 break-words">{c.obs}</p>}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => iniciarEdicaoCliente(c)}
+                      className="bg-slate-950 hover:bg-slate-800 text-amber-400 p-1.5 rounded-lg border border-slate-800"
+                      title="Editar dados do cliente"
+                    >
+                      <Edit2 size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => excluirCliente(c.id)}
+                      className="bg-slate-950 hover:bg-slate-800 text-red-400 p-1.5 rounded-lg border border-slate-800"
+                      title="Excluir cliente"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => iniciarEdicaoCliente(c)}
-                    className="bg-slate-950 hover:bg-slate-800 text-amber-400 p-1.5 rounded-lg border border-slate-800"
-                    title="Editar dados do cliente"
-                  >
-                    <Edit2 size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => excluirCliente(c.id)}
-                    className="bg-slate-950 hover:bg-slate-800 text-red-400 p-1.5 rounded-lg border border-slate-800"
-                    title="Excluir cliente"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setClienteHistoricoSelecionado(c)}
+                  className="w-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-amber-400 font-semibold py-2 rounded-lg"
+                >
+                  Ver Histórico & Garantias
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setClienteHistoricoSelecionado(c)}
-                className="w-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs text-amber-400 font-semibold py-2 rounded-lg"
-              >
-                Ver Histórico & Garantias
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

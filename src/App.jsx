@@ -194,8 +194,14 @@ export default function App() {
   const infoUnidadeAtual = unidadesConfig.find((u) => u.id === unidadeOperacional) || unidadesConfig[0];
   const funcionarioPadraoUnidade = funcionarios.find((f) => f.unidade === unidadeOperacional) || funcionarios[0] || null;
 
+  const formatLocalISO = (date) => {
+    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+    return new Date(date.getTime() - offsetMs).toISOString().split('T')[0];
+  };
+
   const hojeStr = new Date().toLocaleDateString('pt-BR');
-  const hojeISO = new Date().toISOString().split('T')[0];
+  const hojeISO = formatLocalISO(new Date());
+  const limiteProximosDiasISO = formatLocalISO(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
 
   const fundoTrocoBase = unidadeAtiva === 'todas'
     ? unidadesConfig.reduce((acc, u) => acc + Number(u.fundo_troco ?? 200), 0)
@@ -844,7 +850,9 @@ export default function App() {
       mostrarToast('Item removido da tabela.');
       carregarDados(true);
     });
-  };const salvarNovaChave = async (e) => {
+  };
+
+  const salvarNovaChave = async (e) => {
     e.preventDefault();
     if (!novaChave.nome) return;
     const idFinal = novaChave.id.trim() || `CH-${Date.now().toString().slice(-4)}`;
@@ -1929,7 +1937,7 @@ export default function App() {
     });
   };
 
-const faturamentoHoje = transacoesUnidade
+  const faturamentoHoje = transacoesUnidade
     .filter((t) => !isMovimentacaoTroco(t) && t.tipo === 'entrada' && t.data === hojeStr && t.forma !== 'A Receber (Fiado)')
     .reduce((acc, t) => acc + Number(t.valor), 0);
 
@@ -1955,6 +1963,8 @@ const faturamentoHoje = transacoesUnidade
     : agendaUnidade;
 
   const boletosPendentes = contasUnidade.filter((c) => c.status === 'pendente');
+  const boletosAlerta = boletosPendentes.filter((c) => c.vencimento && c.vencimento <= limiteProximosDiasISO);
+  const boletosHojeOuVencidos = boletosAlerta.filter((c) => c.vencimento <= hojeISO);
   const orcamentosEmStandby = orcamentosUnidade.filter((o) => o.status === 'standby');
 
   const abasMenu = [
@@ -2260,8 +2270,34 @@ const faturamentoHoje = transacoesUnidade
       <main className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-4 space-y-5">
         {abaAtiva === 'dashboard' && (
           <div className="space-y-5">
+            {boletosAlerta.length > 0 && (
+              <div
+                onClick={() => setAbaAtiva('caixa')}
+                className={`cursor-pointer p-3.5 rounded-xl border transition flex flex-wrap items-center justify-between gap-2 ${
+                  boletosHojeOuVencidos.length > 0
+                    ? 'bg-red-950/50 border-red-500/60 hover:border-red-400'
+                    : 'bg-amber-950/40 border-amber-500/50 hover:border-amber-400'
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <p className="text-xs sm:text-sm font-bold text-amber-300 flex items-center gap-1.5">
+                    <AlertCircle size={15} className={boletosHojeOuVencidos.length > 0 ? 'text-red-400' : 'text-amber-400'} />
+                    Alerta de Boletos: {boletosAlerta.length} {boletosAlerta.length === 1 ? 'boleto' : 'boletos'} (hoje / próx. 3 dias)
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    {boletosHojeOuVencidos.length > 0
+                      ? `${boletosHojeOuVencidos.length} vencendo hoje ou atrasado — clique para conferir no Caixa.`
+                      : 'Vencem nos próximos 3 dias — clique para conferir no Caixa.'}
+                  </p>
+                </div>
+                <span className="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-900/90 text-amber-300 border border-amber-500/30">
+                  Ver Boletos
+                </span>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-<div
+              <div
                 onClick={() => {
                   setAbaAtiva('caixa');
                   setFiltroPeriodoCaixa('hoje');
@@ -2374,15 +2410,41 @@ const faturamentoHoje = transacoesUnidade
                         <span className="text-red-400 underline">Ver estoque</span>
                       </div>
                     )}
-                    {boletosPendentes.slice(0, 4).map((b) => (
-                      <div key={b.id} onClick={() => setAbaAtiva('caixa')} className="cursor-pointer bg-slate-950 p-2.5 rounded-lg border border-slate-800 flex justify-between items-center">
-                        <div>
-                          <p className="font-semibold text-slate-200">{b.desc}</p>
-                          <span className="text-slate-500">Vencimento: {b.vencimento}</span>
+                    {boletosPendentes.slice(0, 4).map((b) => {
+                      const urgente = b.vencimento && b.vencimento <= hojeISO;
+                      const proximo = b.vencimento && b.vencimento > hojeISO && b.vencimento <= limiteProximosDiasISO;
+                      return (
+                        <div
+                          key={b.id}
+                          onClick={() => setAbaAtiva('caixa')}
+                          className={`cursor-pointer p-2.5 rounded-lg border flex justify-between items-center ${
+                            urgente
+                              ? 'bg-red-950/40 border-red-500/60'
+                              : proximo
+                              ? 'bg-amber-950/30 border-amber-500/50'
+                              : 'bg-slate-950 border-slate-800'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-semibold text-slate-200">{b.desc}</p>
+                              {urgente && (
+                                <span className="text-[10px] font-bold bg-red-500/20 text-red-300 px-1.5 py-0.5 rounded">
+                                  HOJE / VENCIDO
+                                </span>
+                              )}
+                              {proximo && (
+                                <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded">
+                                  EM BREVE
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-slate-400">Vencimento: {b.vencimento}</span>
+                          </div>
+                          <span className="font-bold text-amber-400">R$ {Number(b.valor).toFixed(2)}</span>
                         </div>
-                        <span className="font-bold text-amber-400">R$ {Number(b.valor).toFixed(2)}</span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
