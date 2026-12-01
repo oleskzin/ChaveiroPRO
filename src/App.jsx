@@ -19,13 +19,6 @@ import AbaOrcamentos from './components/AbaOrcamentos';
 import AbaCaixa from './components/AbaCaixa';
 import AbaEstoque from './components/AbaEstoque';
 import AbaClientes from './components/AbaClientes';
-import {
-  Wrench, Package, DollarSign, Calendar, Users, FileText,
-  Trash2, CheckCircle, RefreshCw, ShoppingCart, Share2,
-  AlertCircle, X, LayoutDashboard, Zap, Clock, Award,
-  Calculator, Settings, UserCheck, FolderClock, ExternalLink,
-  Receipt, ClipboardCheck
-} from 'lucide-react';
 
 export const COFRES_MANUAIS_FIXOS = [
   { id: 'cartao_credito', label: 'Cartão de Crédito', tag: '[COFRE:CARTAO_CREDITO]' },
