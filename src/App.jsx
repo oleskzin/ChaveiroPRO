@@ -2248,12 +2248,6 @@ const alternarTemaVisual = () => {
                 Todos
               </button>
             </div>
-
-            <button
-              onClick={() => setModalConfigUnidades(true)}
-              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1"
-              title="Cadastrar Funcionários, Endereços e Fundo de Troco"
-            >
             <button
               type="button"
               onClick={alternarTemaVisual}
