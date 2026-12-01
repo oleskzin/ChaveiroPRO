@@ -2255,13 +2255,19 @@ const alternarTemaVisual = () => {
               title="Cadastrar Funcionários, Endereços e Fundo de Troco"
             >
             <button
-  type="button"
-  onClick={alternarTemaVisual}
-  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1"
-  title={temaVisual === 'dark' ? 'Ativar Modo Claro (Light Mode)' : 'Ativar Modo Escuro (Dark Mode)'}
->
-  {temaVisual === 'dark' ? <><Sun size={14} className="text-amber-400" /> Claro</> : <><Moon size={14} className="text-sky-600" /> Escuro</>}
-</button>
+              type="button"
+              onClick={alternarTemaVisual}
+              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1"
+              title={temaVisual === 'dark' ? 'Ativar Modo Claro (Light Mode)' : 'Ativar Modo Escuro (Dark Mode)'}
+            >
+              {temaVisual === 'dark' ? <><Sun size={14} className="text-amber-400" /> Claro</> : <><Moon size={14} className="text-sky-600" /> Escuro</>}
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalConfigUnidades(true)}
+              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1"
+              title="Cadastrar Funcionários, Endereços e Fundo de Troco"
+            >
               <Settings size={14} /> Equipe / Lojas
             </button>
             <button
