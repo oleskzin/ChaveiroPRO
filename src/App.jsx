@@ -2173,7 +2173,7 @@ const alternarTemaVisual = () => {
   ];
 
   return (
-    <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col pb-32 md:pb-8 ${temaUnidade.bordaTopo}`}>
+    <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col pb-32 md:pb-8 ${temaVisual === 'light' ? 'theme-light' : ''} ${temaUnidade.bordaTopo}`}>
       {toast && (
         <div className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 transition-all ${
           toast.tipo === 'erro'
@@ -2261,6 +2261,14 @@ const alternarTemaVisual = () => {
               className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1"
               title="Cadastrar Funcionários, Endereços e Fundo de Troco"
             >
+            <button
+  type="button"
+  onClick={alternarTemaVisual}
+  className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1"
+  title={temaVisual === 'dark' ? 'Ativar Modo Claro (Light Mode)' : 'Ativar Modo Escuro (Dark Mode)'}
+>
+  {temaVisual === 'dark' ? <><Sun size={14} className="text-amber-400" /> Claro</> : <><Moon size={14} className="text-sky-600" /> Escuro</>}
+</button>
               <Settings size={14} /> Equipe / Lojas
             </button>
             <button
