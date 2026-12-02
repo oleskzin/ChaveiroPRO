@@ -30,20 +30,20 @@ export default function App() {
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
   const [unidadeAtiva, setUnidadeAtiva] = useState('ponto1');
   const [temaVisual, setTemaVisual] = useState(() => {
-  try {
-    return localStorage.getItem('luisinho_tema_visual') || 'dark';
-  } catch {
-    return 'dark';
-  }
-});
+    try {
+      return localStorage.getItem('luisinho_tema_visual') || 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
 
-const alternarTemaVisual = () => {
-  const proximo = temaVisual === 'dark' ? 'light' : 'dark';
-  setTemaVisual(proximo);
-  try {
-    localStorage.setItem('luisinho_tema_visual', proximo);
-  } catch {}
-};
+  const alternarTemaVisual = () => {
+    const proximo = temaVisual === 'dark' ? 'light' : 'dark';
+    setTemaVisual(proximo);
+    try {
+      localStorage.setItem('luisinho_tema_visual', proximo);
+    } catch {}
+  };
   const [loading, setLoading] = useState(false);
   const [erroConexao, setErroConexao] = useState(null);
 
@@ -188,13 +188,13 @@ const alternarTemaVisual = () => {
   const [clienteHistoricoSelecionado, setClienteHistoricoSelecionado] = useState(null);
 
   const [novaTransacao, setNovaTransacao] = useState({
-  tipo: 'saida',
-  origem_caixa: 'faturado',
-  cofre_id: '',
-  desc: '',
-  valor: '',
-  forma: 'Pix'
-});
+    tipo: 'saida',
+    origem_caixa: 'faturado',
+    cofre_id: '',
+    desc: '',
+    valor: '',
+    forma: 'Pix'
+  });
   const [transacaoEditando, setTransacaoEditando] = useState(null);
   const [novaConta, setNovaConta] = useState({ desc: '', valor: '', vencimento: '' });
   const [filtroPeriodoCaixa, setFiltroPeriodoCaixa] = useState('hoje');
@@ -228,6 +228,12 @@ const alternarTemaVisual = () => {
   const formatLocalISO = (date) => {
     const offsetMs = date.getTimezoneOffset() * 60 * 1000;
     return new Date(date.getTime() - offsetMs).toISOString().split('T')[0];
+  };
+
+  const isoParaBR = (iso = '') => {
+    const partes = String(iso).split('-');
+    if (partes.length !== 3) return '';
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
   };
 
   const hojeStr = new Date().toLocaleDateString('pt-BR');
@@ -1705,6 +1711,12 @@ const alternarTemaVisual = () => {
   };
 
   const transacoesFiltradas = transacoesUnidade.filter((t) => {
+    if (typeof filtroPeriodoCaixa === 'string' && filtroPeriodoCaixa.startsWith('data:')) {
+      const isoAlvo = filtroPeriodoCaixa.replace('data:', '');
+      const brAlvo = isoParaBR(isoAlvo);
+      const dataItem = String(t.data || '').trim();
+      return dataItem === brAlvo || dataItem.startsWith(isoAlvo);
+    }
     if (filtroPeriodoCaixa === 'todos' || filtroPeriodoCaixa === 'cofres') return true;
     if (filtroPeriodoCaixa === 'areceber') return t.forma === 'A Receber (Fiado)';
     if (filtroPeriodoCaixa === 'troco') return isMovimentacaoTroco(t);
@@ -2166,7 +2178,7 @@ const alternarTemaVisual = () => {
   ];
 
   return (
-   <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col pb-32 md:pb-8 ${temaVisual === 'light' ? 'theme-light' : ''} ${temaUnidade.bordaTopo}`}>
+    <div className={`min-h-screen bg-slate-950 text-slate-100 flex flex-col pb-32 md:pb-8 ${temaVisual === 'light' ? 'theme-light' : ''} ${temaUnidade.bordaTopo}`}>
       {toast && (
         <div className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-2xl border text-xs font-bold flex items-center gap-2 transition-all ${
           toast.tipo === 'erro'
