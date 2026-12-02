@@ -10,7 +10,8 @@ import {
   Check,
   Trash2,
   Vault,
-  Send
+  Send,
+  Calendar
 } from 'lucide-react';
 
 export default function AbaCaixa({
@@ -78,6 +79,18 @@ export default function AbaCaixa({
     valor: '',
     tipo: 'saida'
   });
+
+  const isDataEspecifica =
+    typeof filtroPeriodoCaixa === 'string' && filtroPeriodoCaixa.startsWith('data:');
+  const dataEspecificaSelecionada = isDataEspecifica
+    ? filtroPeriodoCaixa.replace('data:', '')
+    : '';
+
+  const formatarDataBR = (iso = '') => {
+    const partes = iso.split('-');
+    if (partes.length !== 3) return iso;
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  };
 
   const obterEstiloFormaPagamento = (forma = '') => {
     const f = forma.toLowerCase();
@@ -185,6 +198,38 @@ export default function AbaCaixa({
               {periodo.label}
             </button>
           ))}
+
+          <div
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
+              isDataEspecifica
+                ? `${temaUnidade.botaoAtivo} border-transparent`
+                : 'bg-slate-950 text-slate-300 border-slate-800'
+            }`}
+            title="Consultar o caixa de um dia específico (ex.: ontem ou segunda-feira)"
+          >
+            <Calendar size={13} className="shrink-0" />
+            <span className="whitespace-nowrap">Dia:</span>
+            <input
+              type="date"
+              max={hojeISO || undefined}
+              value={dataEspecificaSelecionada}
+              onChange={(e) => {
+                const valorData = e.target.value;
+                setFiltroPeriodoCaixa(valorData ? `data:${valorData}` : 'hoje');
+              }}
+              className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+            />
+            {isDataEspecifica && (
+              <button
+                type="button"
+                onClick={() => setFiltroPeriodoCaixa('hoje')}
+                className="ml-0.5 p-0.5 rounded hover:bg-black/20"
+                title="Voltar para Hoje"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -211,6 +256,21 @@ export default function AbaCaixa({
           </button>
         </div>
       </div>
+
+      {isDataEspecifica && (
+        <div className="bg-sky-950/30 border border-sky-700/60 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-sky-200">
+            Consultando movimentações do dia <strong>{formatarDataBR(dataEspecificaSelecionada)}</strong> ({dataEspecificaSelecionada}).
+          </span>
+          <button
+            type="button"
+            onClick={() => setFiltroPeriodoCaixa('hoje')}
+            className="text-sky-300 hover:underline font-bold"
+          >
+            Voltar para Hoje
+          </button>
+        </div>
+      )}
 
       {filtroPeriodoCaixa === 'cofres' && (
         <div className="bg-slate-900 p-4 rounded-xl border border-amber-500/40 space-y-4 shadow-lg">
