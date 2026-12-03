@@ -84,7 +84,8 @@ export default function AbaCaixa({
     forma: 'Pix',
     motivo: '',
     valor: '',
-    tipo: 'saida'
+    tipo: 'saida',
+    dataISO: ''
   });
 
   const inputDiaRef = useRef(null);
@@ -118,8 +119,18 @@ export default function AbaCaixa({
     return hojeISO || '';
   };
 
+  const dataLancamentoAtualISO =
+    novaTransacao.dataISO ||
+    (isDataEspecifica ? dataEspecificaSelecionada : hojeISO) ||
+    '';
+
+  const dataDisparoCofreISO =
+    disparoManual.dataISO ||
+    (isDataEspecifica ? dataEspecificaSelecionada : hojeISO) ||
+    '';
+
   const obterEstiloFormaPagamento = (forma = '') => {
-    const f = forma.toLowerCase();
+    const f = String(forma || '').toLowerCase();
     if (f.includes('pix')) {
       return {
         badge: 'bg-emerald-950/90 text-emerald-300 border-emerald-500/50',
@@ -180,7 +191,8 @@ export default function AbaCaixa({
       cofre_id: cofreSelecionado.id,
       desc: descTexto,
       valor: valorNum.toFixed(2),
-      forma: disparoManual.forma
+      forma: disparoManual.forma,
+      dataISO: dataDisparoCofreISO
     });
 
     setDisparoManual({
@@ -188,7 +200,8 @@ export default function AbaCaixa({
       forma: disparoManual.forma,
       motivo: '',
       valor: '',
-      tipo: 'saida'
+      tipo: 'saida',
+      dataISO: ''
     });
   };
 
@@ -450,7 +463,7 @@ export default function AbaCaixa({
             <span className="text-xs font-bold uppercase text-sky-400 flex items-center gap-1.5">
               <Send size={13} /> Disparo Manual para um dos 3 Cofres (Retira/Devolve ao Caixa de Fluxo)
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
               <select
                 value={disparoManual.cofre_id}
                 onChange={(e) => setDisparoManual({ ...disparoManual, cofre_id: e.target.value })}
@@ -473,6 +486,17 @@ export default function AbaCaixa({
                 <option value="Cartão de Crédito">Origem: Cartão de Crédito</option>
                 <option value="Dinheiro">Origem: Dinheiro</option>
               </select>
+
+              <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                <span className="text-[11px] text-slate-400 font-semibold whitespace-nowrap">Data:</span>
+                <input
+                  type="date"
+                  value={dataDisparoCofreISO}
+                  onChange={(e) => setDisparoManual({ ...disparoManual, dataISO: e.target.value })}
+                  style={{ colorScheme: 'dark' }}
+                  className="bg-transparent text-xs font-bold text-amber-300 outline-none w-full"
+                />
+              </div>
 
               <input
                 type="number"
@@ -523,7 +547,7 @@ export default function AbaCaixa({
                 type="submit"
                 className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-lg text-xs"
               >
-                Confirmar Disparo
+                Confirmar Disparo ({dataDisparoCofreISO ? formatarDataBR(dataDisparoCofreISO) : 'Hoje'})
               </button>
             </div>
           </form>
@@ -696,6 +720,18 @@ export default function AbaCaixa({
                   <option>Cartão de Crédito</option>
                   {novaTransacao.origem_caixa !== 'cofre' && <option>A Receber (Fiado)</option>}
                 </select>
+              </div>
+
+              <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs">
+                <Calendar size={13} className="text-amber-400 shrink-0" />
+                <span className="text-slate-400 font-semibold whitespace-nowrap">Data do lançamento:</span>
+                <input
+                  type="date"
+                  value={dataLancamentoAtualISO}
+                  onChange={(e) => setNovaTransacao({ ...novaTransacao, dataISO: e.target.value })}
+                  style={{ colorScheme: 'dark' }}
+                  className="bg-transparent text-xs font-bold text-amber-300 outline-none w-full"
+                />
               </div>
 
               {novaTransacao.origem_caixa === 'cofre' && (
