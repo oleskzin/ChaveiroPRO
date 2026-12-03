@@ -21,6 +21,8 @@ export default function AbaCaixa({
   fundoTrocoBase,
   filtroPeriodoCaixa,
   setFiltroPeriodoCaixa,
+  periodoPersonalizado,
+  setPeriodoPersonalizado,
   totalAReceber,
   setModalFechamentoCaixa,
   abrirPortalNFSe,
@@ -85,13 +87,39 @@ export default function AbaCaixa({
   const dataEspecificaSelecionada = isDataEspecifica
     ? filtroPeriodoCaixa.replace('data:', '')
     : '';
+<<<<<<< HEAD
 
   const formatarDataBR = (iso = '') => {
     const partes = iso.split('-');
+=======
+  const isPeriodoSelecionado = filtroPeriodoCaixa === 'periodo';
+
+  const dataInicio = periodoPersonalizado?.inicio || '';
+  const dataFim = periodoPersonalizado?.fim || '';
+
+  const formatarDataBR = (iso = '') => {
+    const partes = String(iso).split('-');
+>>>>>>> 50abd78 (Atualizacao automatica App.jsx)
     if (partes.length !== 3) return iso;
     return `${partes[2]}/${partes[1]}/${partes[0]}`;
   };
 
+<<<<<<< HEAD
+=======
+  const converterBRParaISO = (dataBR = '') => {
+    const limpo = String(dataBR).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) return limpo;
+    const partes = limpo.split('/');
+    if (partes.length === 3) {
+      const dia = partes[0].padStart(2, '0');
+      const mes = partes[1].padStart(2, '0');
+      const ano = partes[2];
+      return `${ano}-${mes}-${dia}`;
+    }
+    return hojeISO || '';
+  };
+
+>>>>>>> 50abd78 (Atualizacao automatica App.jsx)
   const obterEstiloFormaPagamento = (forma = '') => {
     const f = forma.toLowerCase();
     if (f.includes('pix')) {
@@ -172,31 +200,89 @@ export default function AbaCaixa({
       .replace(/^\[COFRE(?::[^\]]+)?\]\s*/i, '')
       .trim();
 
+  const atualizarIntervaloData = (campo, novoValor) => {
+    const proximo = {
+      inicio: campo === 'inicio' ? novoValor : dataInicio,
+      fim: campo === 'fim' ? novoValor : dataFim
+    };
+    if (setPeriodoPersonalizado) {
+      setPeriodoPersonalizado(proximo);
+    }
+    if (proximo.inicio || proximo.fim) {
+      setFiltroPeriodoCaixa('periodo');
+    }
+  };
+
   return (
     <div className="space-y-5">
-      <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'hoje', label: 'Hoje' },
-            { id: '7dias', label: '7 Dias' },
-            { id: 'mes', label: 'Mês Atual' },
-            { id: 'troco', label: 'Só Caixa Troco' },
-            { id: 'cofres', label: `Cofres (5% R$ ${valorCofreAutomatico5.toFixed(0)})` },
-            { id: 'areceber', label: `Fiado (R$ ${totalAReceber.toFixed(0)})` },
-            { id: 'todos', label: 'Tudo' }
-          ].map((periodo) => (
-            <button
-              key={periodo.id}
-              type="button"
-              onClick={() => setFiltroPeriodoCaixa(periodo.id)}
-              className={`px-3 py-2 rounded-lg text-xs font-bold transition ${
-                filtroPeriodoCaixa === periodo.id
-                  ? temaUnidade.botaoAtivo
-                  : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
+      <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'hoje', label: 'Hoje' },
+              { id: '7dias', label: '7 Dias' },
+              { id: 'mes', label: 'Mês Atual' },
+              { id: 'troco', label: 'Só Caixa Troco' },
+              { id: 'cofres', label: `Cofres (5% R$ ${valorCofreAutomatico5.toFixed(0)})` },
+              { id: 'areceber', label: `Fiado (R$ ${totalAReceber.toFixed(0)})` },
+              { id: 'todos', label: 'Tudo' }
+            ].map((periodo) => (
+              <button
+                key={periodo.id}
+                type="button"
+                onClick={() => setFiltroPeriodoCaixa(periodo.id)}
+                className={`px-3 py-2 rounded-lg text-xs font-bold transition ${
+                  filtroPeriodoCaixa === periodo.id
+                    ? temaUnidade.botaoAtivo
+                    : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
+                }`}
+              >
+                {periodo.label}
+              </button>
+            ))}
+
+            <div
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
+                isDataEspecifica
+                  ? `${temaUnidade.botaoAtivo} border-transparent`
+                  : 'bg-slate-950 text-slate-300 border-slate-800'
               }`}
+              title="Visualizar e editar lançamentos de um dia específico"
             >
-              {periodo.label}
+              <Calendar size={13} className="shrink-0" />
+              <span className="whitespace-nowrap">Dia:</span>
+              <input
+                type="date"
+                max={hojeISO || undefined}
+                value={dataEspecificaSelecionada}
+                onChange={(e) => {
+                  const valorData = e.target.value;
+                  setFiltroPeriodoCaixa(valorData ? `data:${valorData}` : 'hoje');
+                }}
+                className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+              />
+              {isDataEspecifica && (
+                <button
+                  type="button"
+                  onClick={() => setFiltroPeriodoCaixa('hoje')}
+                  className="ml-0.5 p-0.5 rounded hover:bg-black/20"
+                  title="Voltar para Hoje"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setModalFechamentoCaixa(true)}
+              className="bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow"
+            >
+              <ClipboardCheck size={14} /> Fechar Caixa
             </button>
+<<<<<<< HEAD
           ))}
 
           <div
@@ -229,38 +315,76 @@ export default function AbaCaixa({
                 <X size={13} />
               </button>
             )}
+=======
+            <button
+              type="button"
+              onClick={() => abrirPortalNFSe()}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5"
+            >
+              <Receipt size={14} /> NFS-e <ExternalLink size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={exportarCSVRelatorio}
+              className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 border border-slate-700"
+            >
+              <Download size={14} /> CSV
+            </button>
+>>>>>>> 50abd78 (Atualizacao automatica App.jsx)
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setModalFechamentoCaixa(true)}
-            className="bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow"
-          >
-            <ClipboardCheck size={14} /> Fechar Caixa do Dia
-          </button>
-          <button
-            type="button"
-            onClick={() => abrirPortalNFSe()}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5"
-          >
-            <Receipt size={14} /> NFS-e <ExternalLink size={11} />
-          </button>
-          <button
-            type="button"
-            onClick={exportarCSVRelatorio}
-            className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 border border-slate-700"
-          >
-            <Download size={14} /> CSV
-          </button>
+        <div className="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-300 flex items-center gap-1">
+              <Calendar size={13} className="text-amber-400" /> Período (De / Até):
+            </span>
+            <label className="flex items-center gap-1 text-slate-400">
+              <span>De:</span>
+              <input
+                type="date"
+                value={dataInicio}
+                onChange={(e) => atualizarIntervaloData('inicio', e.target.value)}
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100 font-semibold"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-slate-400">
+              <span>Até:</span>
+              <input
+                type="date"
+                min={dataInicio || undefined}
+                value={dataFim}
+                onChange={(e) => atualizarIntervaloData('fim', e.target.value)}
+                className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100 font-semibold"
+              />
+            </label>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isPeriodoSelecionado && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (setPeriodoPersonalizado) setPeriodoPersonalizado({ inicio: '', fim: '' });
+                  setFiltroPeriodoCaixa('hoje');
+                }}
+                className="text-amber-400 hover:underline font-bold"
+              >
+                Limpar Período
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       {isDataEspecifica && (
         <div className="bg-sky-950/30 border border-sky-700/60 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-sky-200">
+<<<<<<< HEAD
             Consultando movimentações do dia <strong>{formatarDataBR(dataEspecificaSelecionada)}</strong> ({dataEspecificaSelecionada}).
+=======
+            Visualizando e editando o dia <strong>{formatarDataBR(dataEspecificaSelecionada)}</strong> ({dataEspecificaSelecionada}) — toque no lápis de qualquer item para corrigir dados, valores ou data.
+>>>>>>> 50abd78 (Atualizacao automatica App.jsx)
           </span>
           <button
             type="button"
@@ -272,6 +396,29 @@ export default function AbaCaixa({
         </div>
       )}
 
+<<<<<<< HEAD
+=======
+      {isPeriodoSelecionado && (
+        <div className="bg-amber-950/30 border border-amber-700/60 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-amber-200">
+            Filtro por período ativo:{' '}
+            <strong>{dataInicio ? formatarDataBR(dataInicio) : 'Início'}</strong> até{' '}
+            <strong>{dataFim ? formatarDataBR(dataFim) : 'Hoje'}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (setPeriodoPersonalizado) setPeriodoPersonalizado({ inicio: '', fim: '' });
+              setFiltroPeriodoCaixa('hoje');
+            }}
+            className="text-amber-300 hover:underline font-bold"
+          >
+            Voltar para Hoje
+          </button>
+        </div>
+      )}
+
+>>>>>>> 50abd78 (Atualizacao automatica App.jsx)
       {filtroPeriodoCaixa === 'cofres' && (
         <div className="bg-slate-900 p-4 rounded-xl border border-amber-500/40 space-y-4 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -665,12 +812,32 @@ export default function AbaCaixa({
                           <option>A Receber (Fiado)</option>
                         </select>
                       </div>
-                      <input
-                        type="text"
-                        value={formatarDescricaoLimpa(transacaoEditando.desc)}
-                        onChange={(e) => setTransacaoEditando({ ...transacaoEditando, desc: e.target.value })}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"
-                      />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={formatarDescricaoLimpa(transacaoEditando.desc)}
+                          onChange={(e) => setTransacaoEditando({ ...transacaoEditando, desc: e.target.value })}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"
+                        />
+                        <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5">
+                          <span className="text-[11px] text-slate-400 font-semibold">Data:</span>
+                          <input
+                            type="date"
+                            value={transacaoEditando.dataISOEdit || converterBRParaISO(transacaoEditando.data)}
+                            onChange={(e) => {
+                              const novoISO = e.target.value;
+                              setTransacaoEditando({
+                                ...transacaoEditando,
+                                dataISOEdit: novoISO,
+                                data: novoISO ? formatarDataBR(novoISO) : transacaoEditando.data
+                              });
+                            }}
+                            className="w-full bg-transparent text-xs font-bold text-slate-100 outline-none"
+                          />
+                        </div>
+                      </div>
+
                       <div className="flex items-center justify-between gap-2">
                         <input
                           type="number"
@@ -738,9 +905,11 @@ export default function AbaCaixa({
                             type="button"
                             onClick={() => setTransacaoEditando({
                               ...t,
+                              dataISOEdit: converterBRParaISO(t.data),
                               origem_caixa: isMovimentacaoTroco(t) ? 'troco' : 'faturado'
                             })}
                             className="bg-slate-900 text-amber-400 p-1.5 rounded-lg border border-slate-800"
+                            title="Editar lançamento"
                           >
                             <Edit2 size={13} />
                           </button>
