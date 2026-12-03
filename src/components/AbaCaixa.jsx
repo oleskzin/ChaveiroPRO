@@ -87,11 +87,6 @@ export default function AbaCaixa({
   const dataEspecificaSelecionada = isDataEspecifica
     ? filtroPeriodoCaixa.replace('data:', '')
     : '';
-<<<<<<< HEAD
-
-  const formatarDataBR = (iso = '') => {
-    const partes = iso.split('-');
-=======
   const isPeriodoSelecionado = filtroPeriodoCaixa === 'periodo';
 
   const dataInicio = periodoPersonalizado?.inicio || '';
@@ -99,13 +94,10 @@ export default function AbaCaixa({
 
   const formatarDataBR = (iso = '') => {
     const partes = String(iso).split('-');
->>>>>>> 50abd78 (Atualizacao automatica App.jsx)
     if (partes.length !== 3) return iso;
     return `${partes[2]}/${partes[1]}/${partes[0]}`;
   };
 
-<<<<<<< HEAD
-=======
   const converterBRParaISO = (dataBR = '') => {
     const limpo = String(dataBR).trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) return limpo;
@@ -119,7 +111,6 @@ export default function AbaCaixa({
     return hojeISO || '';
   };
 
->>>>>>> 50abd78 (Atualizacao automatica App.jsx)
   const obterEstiloFormaPagamento = (forma = '') => {
     const f = forma.toLowerCase();
     if (f.includes('pix')) {
@@ -282,40 +273,6 @@ export default function AbaCaixa({
             >
               <ClipboardCheck size={14} /> Fechar Caixa
             </button>
-<<<<<<< HEAD
-          ))}
-
-          <div
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
-              isDataEspecifica
-                ? `${temaUnidade.botaoAtivo} border-transparent`
-                : 'bg-slate-950 text-slate-300 border-slate-800'
-            }`}
-            title="Consultar o caixa de um dia específico (ex.: ontem ou segunda-feira)"
-          >
-            <Calendar size={13} className="shrink-0" />
-            <span className="whitespace-nowrap">Dia:</span>
-            <input
-              type="date"
-              max={hojeISO || undefined}
-              value={dataEspecificaSelecionada}
-              onChange={(e) => {
-                const valorData = e.target.value;
-                setFiltroPeriodoCaixa(valorData ? `data:${valorData}` : 'hoje');
-              }}
-              className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
-            />
-            {isDataEspecifica && (
-              <button
-                type="button"
-                onClick={() => setFiltroPeriodoCaixa('hoje')}
-                className="ml-0.5 p-0.5 rounded hover:bg-black/20"
-                title="Voltar para Hoje"
-              >
-                <X size={13} />
-              </button>
-            )}
-=======
             <button
               type="button"
               onClick={() => abrirPortalNFSe()}
@@ -330,7 +287,6 @@ export default function AbaCaixa({
             >
               <Download size={14} /> CSV
             </button>
->>>>>>> 50abd78 (Atualizacao automatica App.jsx)
           </div>
         </div>
 
@@ -380,11 +336,7 @@ export default function AbaCaixa({
       {isDataEspecifica && (
         <div className="bg-sky-950/30 border border-sky-700/60 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-sky-200">
-<<<<<<< HEAD
-            Consultando movimentações do dia <strong>{formatarDataBR(dataEspecificaSelecionada)}</strong> ({dataEspecificaSelecionada}).
-=======
             Visualizando e editando o dia <strong>{formatarDataBR(dataEspecificaSelecionada)}</strong> ({dataEspecificaSelecionada}) — toque no lápis de qualquer item para corrigir dados, valores ou data.
->>>>>>> 50abd78 (Atualizacao automatica App.jsx)
           </span>
           <button
             type="button"
@@ -396,8 +348,6 @@ export default function AbaCaixa({
         </div>
       )}
 
-<<<<<<< HEAD
-=======
       {isPeriodoSelecionado && (
         <div className="bg-amber-950/30 border border-amber-700/60 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-amber-200">
@@ -418,7 +368,6 @@ export default function AbaCaixa({
         </div>
       )}
 
->>>>>>> 50abd78 (Atualizacao automatica App.jsx)
       {filtroPeriodoCaixa === 'cofres' && (
         <div className="bg-slate-900 p-4 rounded-xl border border-amber-500/40 space-y-4 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
