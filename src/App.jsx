@@ -198,6 +198,43 @@ export default function App() {
   const [transacaoEditando, setTransacaoEditando] = useState(null);
   const [novaConta, setNovaConta] = useState({ desc: '', valor: '', vencimento: '' });
   const [filtroPeriodoCaixa, setFiltroPeriodoCaixa] = useState('hoje');
+  const [periodoPersonalizado, setPeriodoPersonalizado] = useState({ inicio: '', fim: '' });
+
+  const unidadeOperacional = unidadeAtiva === 'todas' ? 'ponto1' : unidadeAtiva;
+  const infoUnidadeAtual = unidadesConfig.find((u) => u.id === unidadeOperacional) || unidadesConfig[0];
+  const funcionarioPadraoUnidade = funcionarios.find((f) => f.unidade === unidadeOperacional) || funcionarios[0] || null;
+
+  const formatLocalISO = (date) => {
+    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
+    return new Date(date.getTime() - offsetMs).toISOString().split('T')[0];
+  };
+
+  const isoParaBR = (iso = '') => {
+    const partes = String(iso).split('-');
+    if (partes.length !== 3) return '';
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  };
+
+  const parseDataTransacaoISO = (dataVal = '') => {
+    const limpo = String(dataVal || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(limpo)) {
+      return limpo.slice(0, 10);
+    }
+    const partes = limpo.split('/');
+    if (partes.length === 3) {
+      const dia = partes[0].padStart(2, '0');
+      const mes = partes[1].padStart(2, '0');
+      const ano = partes[2];
+      return `${ano}-${mes}-${dia}`;
+    }
+    return '';
+  };
+
+  const hojeStr = new Date().toLocaleDateString('pt-BR');
+  const hojeISO = formatLocalISO(new Date());
+  const limiteProximosDiasISO = formatLocalISO(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
+
+  const [dataFechamentoISO, setDataFechamentoISO] = useState(hojeISO);
   const [modalFechamentoCaixa, setModalFechamentoCaixa] = useState(false);
   const [dinheiroContadoFechamento, setDinheiroContadoFechamento] = useState('');
   const [obsFechamento, setObsFechamento] = useState('');
@@ -221,6 +258,7 @@ export default function App() {
   });
   const [filtroStatusOrcamento, setFiltroStatusOrcamento] = useState('standby');
 
+<<<<<<< HEAD
   const unidadeOperacional = unidadeAtiva === 'todas' ? 'ponto1' : unidadeAtiva;
   const infoUnidadeAtual = unidadesConfig.find((u) => u.id === unidadeOperacional) || unidadesConfig[0];
   const funcionarioPadraoUnidade = funcionarios.find((f) => f.unidade === unidadeOperacional) || funcionarios[0] || null;
@@ -240,6 +278,8 @@ export default function App() {
   const hojeISO = formatLocalISO(new Date());
   const limiteProximosDiasISO = formatLocalISO(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
 
+=======
+>>>>>>> c517169 (Atualizacao automatica App.jsx)
   const fundoTrocoBase = unidadeAtiva === 'todas'
     ? unidadesConfig.reduce((acc, u) => acc + Number(u.fundo_troco ?? 200), 0)
     : Number(infoUnidadeAtual?.fundo_troco ?? 200);
@@ -1500,6 +1540,11 @@ export default function App() {
       ? 'Dinheiro'
       : (dadosBase.forma || 'Pix');
 
+    const dataAlvoStr =
+      typeof filtroPeriodoCaixa === 'string' && filtroPeriodoCaixa.startsWith('data:')
+        ? (isoParaBR(filtroPeriodoCaixa.replace('data:', '')) || hojeStr)
+        : hojeStr;
+
     const itemTrans = {
       id: Date.now(),
       tipo: dadosBase.tipo,
@@ -1508,7 +1553,7 @@ export default function App() {
       valor: Number(dadosBase.valor),
       custo_insumo: 0,
       forma: formaFinal,
-      data: hojeStr,
+      data: dataAlvoStr,
       timestamp: Date.now(),
       unidade: unidadeOperacional
     };
@@ -1537,7 +1582,7 @@ export default function App() {
         ? `${dadosBase.tipo === 'saida' ? 'Reservado' : 'Resgatado'} no cofre ${cofreObj.label} (${formaFinal})!`
         : ehTroco
         ? 'Movimentação registrada no Caixa de Troco!'
-        : 'Lançamento registrado no Faturado!'
+        : `Lançamento registrado (${dataAlvoStr})!`
     );
     carregarDados(true);
   };
@@ -1594,13 +1639,17 @@ export default function App() {
     const ehTroco = transacaoEditando.origem_caixa === 'troco';
     const descLimpa = transacaoEditando.desc.replace(/^\[TROCO\]\s*/i, '').trim();
     const descFinal = ehTroco ? `[TROCO] ${descLimpa}` : descLimpa;
+    const novaDataBR = transacaoEditando.dataISOEdit
+      ? (isoParaBR(transacaoEditando.dataISOEdit) || transacaoEditando.data)
+      : transacaoEditando.data;
 
     const atualizada = {
       tipo: transacaoEditando.tipo,
       origem_caixa: transacaoEditando.origem_caixa || 'faturado',
       desc: descFinal,
       valor: Number(transacaoEditando.valor),
-      forma: ehTroco ? 'Dinheiro' : transacaoEditando.forma
+      forma: ehTroco ? 'Dinheiro' : transacaoEditando.forma,
+      data: novaDataBR
     };
 
     const { error } = await supabase.from('transacoes').update(atualizada).eq('id', transacaoEditando.id);
@@ -1717,6 +1766,16 @@ export default function App() {
       const dataItem = String(t.data || '').trim();
       return dataItem === brAlvo || dataItem.startsWith(isoAlvo);
     }
+<<<<<<< HEAD
+=======
+    if (filtroPeriodoCaixa === 'periodo') {
+      const itemISO = parseDataTransacaoISO(t.data);
+      if (!itemISO) return false;
+      if (periodoPersonalizado?.inicio && itemISO < periodoPersonalizado.inicio) return false;
+      if (periodoPersonalizado?.fim && itemISO > periodoPersonalizado.fim) return false;
+      return true;
+    }
+>>>>>>> c517169 (Atualizacao automatica App.jsx)
     if (filtroPeriodoCaixa === 'todos' || filtroPeriodoCaixa === 'cofres') return true;
     if (filtroPeriodoCaixa === 'areceber') return t.forma === 'A Receber (Fiado)';
     if (filtroPeriodoCaixa === 'troco') return isMovimentacaoTroco(t);
@@ -1795,93 +1854,96 @@ export default function App() {
   const totalGavetaFisica = saldoTrocoAtual + liquidoDinheiroFaturado;
   const entradasCartao = entradasOperacionaisFaturado.filter((t) => t.forma.includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
 
-  const gerarTextoFechamentoDiario = () => {
-    const transHoje = transacoesUnidade.filter((t) => t.data === hojeStr);
-    const fatHoje = transHoje.filter((t) => !isMovimentacaoTroco(t));
-    const trocoHoje = transHoje.filter((t) => isMovimentacaoTroco(t));
+  const gerarTextoFechamentoPorData = (dataISOAlvo = hojeISO) => {
+    const dataBRAlvo = isoParaBR(dataISOAlvo) || hojeStr;
+    const transDia = transacoesUnidade.filter(
+      (t) => String(t.data || '').trim() === dataBRAlvo || String(t.data || '').trim().startsWith(dataISOAlvo)
+    );
+    const fatDia = transDia.filter((t) => !isMovimentacaoTroco(t));
+    const trocoDia = transDia.filter((t) => isMovimentacaoTroco(t));
 
-    const entradasOpHoje = fatHoje.filter(
+    const entradasOpDia = fatDia.filter(
       (t) => t.tipo === 'entrada' && t.forma !== 'A Receber (Fiado)' && !isMovimentacaoCofreManual(t)
     );
-    const entHoje = entradasOpHoje.reduce((acc, t) => acc + Number(t.valor), 0);
-    const pixHoje = entradasOpHoje.filter((t) => t.forma.includes('Pix')).reduce((acc, t) => acc + Number(t.valor), 0);
-    const dinHoje = entradasOpHoje.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
-    const cartHoje = entradasOpHoje.filter((t) => t.forma.includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
-    const fiadoHoje = fatHoje.filter((t) => t.tipo === 'entrada' && t.forma === 'A Receber (Fiado)').reduce((acc, t) => acc + Number(t.valor), 0);
+    const entDia = entradasOpDia.reduce((acc, t) => acc + Number(t.valor), 0);
+    const pixDia = entradasOpDia.filter((t) => t.forma.includes('Pix')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const dinDia = entradasOpDia.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const cartDia = entradasOpDia.filter((t) => t.forma.includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const fiadoDia = fatDia.filter((t) => t.tipo === 'entrada' && t.forma === 'A Receber (Fiado)').reduce((acc, t) => acc + Number(t.valor), 0);
 
-    const baseCofre5Hoje = entradasOpHoje.filter(isEntradaElegivelCofre5).reduce((acc, t) => acc + Number(t.valor), 0);
-    const cofreAuto5Hoje = baseCofre5Hoje * 0.05;
+    const baseCofre5Dia = entradasOpDia.filter(isEntradaElegivelCofre5).reduce((acc, t) => acc + Number(t.valor), 0);
+    const cofreAuto5Dia = baseCofre5Dia * 0.05;
 
-    const cofresManuaisHoje = fatHoje.filter(isMovimentacaoCofreManual);
-    const cartaoCofreHoje = saldoCofreManualPorId('cartao_credito', cofresManuaisHoje);
-    const contasCofreHoje = saldoCofreManualPorId('contas_mensais', cofresManuaisHoje);
-    const outroCofreHoje = saldoCofreManualPorId('outro_cofre', cofresManuaisHoje);
-    const totalCofresManuaisHoje = cartaoCofreHoje + contasCofreHoje + outroCofreHoje;
+    const cofresManuaisDia = fatDia.filter(isMovimentacaoCofreManual);
+    const cartaoCofreDia = saldoCofreManualPorId('cartao_credito', cofresManuaisDia);
+    const contasCofreDia = saldoCofreManualPorId('contas_mensais', cofresManuaisDia);
+    const outroCofreDia = saldoCofreManualPorId('outro_cofre', cofresManuaisDia);
+    const totalCofresManuaisDia = cartaoCofreDia + contasCofreDia + outroCofreDia;
 
-    const saidasFatHojeLista = fatHoje.filter((t) => t.tipo === 'saida');
-    const totalSaidasFatHoje = saidasFatHojeLista.reduce((acc, t) => acc + Number(t.valor), 0);
-    const saidasDinFatHoje = saidasFatHojeLista.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const saidasFatDiaLista = fatDia.filter((t) => t.tipo === 'saida');
+    const totalSaidasFatDia = saidasFatDiaLista.reduce((acc, t) => acc + Number(t.valor), 0);
+    const saidasDinFatDia = saidasFatDiaLista.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
 
-    const movTrocoHojeLista = trocoHoje;
-    const sangriaTrocoHoje = trocoHoje.filter((t) => t.tipo === 'saida').reduce((acc, t) => acc + Number(t.valor), 0);
-    const repTrocoHoje = trocoHoje.filter((t) => t.tipo === 'entrada').reduce((acc, t) => acc + Number(t.valor), 0);
+    const movTrocoDiaLista = trocoDia;
+    const sangriaTrocoDia = trocoDia.filter((t) => t.tipo === 'saida').reduce((acc, t) => acc + Number(t.valor), 0);
+    const repTrocoDia = trocoDia.filter((t) => t.tipo === 'entrada').reduce((acc, t) => acc + Number(t.valor), 0);
 
-    const gavetaEsperadaHoje = saldoTrocoAtual + (dinHoje - saidasDinFatHoje);
+    const gavetaEsperadaDia = saldoTrocoAtual + (dinDia - saidasDinFatDia);
     const contadoNum = dinheiroContadoFechamento !== '' ? Number(dinheiroContadoFechamento) : null;
-    const quebraCaixa = contadoNum !== null ? contadoNum - gavetaEsperadaHoje : null;
+    const quebraCaixa = contadoNum !== null ? contadoNum - gavetaEsperadaDia : null;
 
-    const detalhesSaidasFat = saidasFatHojeLista.length > 0
-      ? saidasFatHojeLista.map((s) => `- ${s.desc} (${s.forma}): -R$ ${Number(s.valor).toFixed(2)}`).join('\n')
+    const detalhesSaidasFat = saidasFatDiaLista.length > 0
+      ? saidasFatDiaLista.map((s) => `- ${s.desc} (${s.forma}): -R$ ${Number(s.valor).toFixed(2)}`).join('\n')
       : '- Nenhuma retirada do faturado';
 
-    const detalhesCofresHoje = cofresManuaisHoje.length > 0
-      ? cofresManuaisHoje.map((c) => {
+    const detalhesCofresDia = cofresManuaisDia.length > 0
+      ? cofresManuaisDia.map((c) => {
           const idC = identificarCofreManual(c);
           const nomeCofre = COFRES_MANUAIS_FIXOS.find((item) => item.id === idC)?.label || 'Outro Cofre';
           const descLimpa = (c.desc || '').replace(/^\[COFRE(?::[^\]]+)?\]\s*/i, '').trim();
           return `- ${nomeCofre} (${c.forma}): ${c.tipo === 'saida' ? 'Guardado' : 'Resgatado'} R$ ${Number(c.valor).toFixed(2)}${descLimpa ? ` — ${descLimpa}` : ''}`;
         }).join('\n')
-      : '- Nenhum disparo manual nos cofres hoje';
+      : '- Nenhum disparo manual nos cofres neste dia';
 
-    const detalhesTroco = movTrocoHojeLista.length > 0
-      ? movTrocoHojeLista.map((m) => `- ${m.tipo === 'saida' ? 'Retirada' : 'Entrada'}: ${m.desc.replace(/^\[TROCO\]\s*/i, '')} (${m.tipo === 'saida' ? '-' : '+'}R$ ${Number(m.valor).toFixed(2)})`).join('\n')
-      : '- Nenhuma movimentacao no troco hoje';
+    const detalhesTroco = movTrocoDiaLista.length > 0
+      ? movTrocoDiaLista.map((m) => `- ${m.tipo === 'saida' ? 'Retirada' : 'Entrada'}: ${m.desc.replace(/^\[TROCO\]\s*/i, '')} (${m.tipo === 'saida' ? '-' : '+'}R$ ${Number(m.valor).toFixed(2)})`).join('\n')
+      : '- Nenhuma movimentacao no troco neste dia';
 
     const linhas = [
-      `*FECHAMENTO DE CAIXA DIARIO - LUISINHO CHAVEIRO*`,
+      `*FECHAMENTO DE CAIXA - LUISINHO CHAVEIRO*`,
       `*Unidade:* ${unidadeAtiva === 'todas' ? 'Consolidado (2 Pontos)' : infoUnidadeAtual.nome}`,
-      `*Data:* ${hojeStr} as ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+      `*Data de Referencia:* ${dataBRAlvo} (Registrado as ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`,
       `==================================`,
       `*1. FATURAMENTO DO DIA (VENDAS / OS):*`,
-      `- Pix: R$ ${pixHoje.toFixed(2)}`,
-      `- Dinheiro: R$ ${dinHoje.toFixed(2)}`,
-      `- Cartao: R$ ${cartHoje.toFixed(2)}`,
-      `*Total Recebido:* R$ ${entHoje.toFixed(2)}`,
-      fiadoHoje > 0 ? `- Fiado / A Receber hoje: R$ ${fiadoHoje.toFixed(2)}` : null,
+      `- Pix: R$ ${pixDia.toFixed(2)}`,
+      `- Dinheiro: R$ ${dinDia.toFixed(2)}`,
+      `- Cartao: R$ ${cartDia.toFixed(2)}`,
+      `*Total Recebido:* R$ ${entDia.toFixed(2)}`,
+      fiadoDia > 0 ? `- Fiado / A Receber no dia: R$ ${fiadoDia.toFixed(2)}` : null,
       `----------------------------------`,
       `*2. COFRES E RESERVAS DO DIA:*`,
-      `- Cofre Automatico (5% s/ Pix, Debito e Credito - Base R$ ${baseCofre5Hoje.toFixed(2)}): R$ ${cofreAuto5Hoje.toFixed(2)}`,
-      `- Cofre Cartao de Credito: R$ ${cartaoCofreHoje.toFixed(2)}`,
-      `- Cofre Contas Mensais: R$ ${contasCofreHoje.toFixed(2)}`,
-      `- Outro Cofre: R$ ${outroCofreHoje.toFixed(2)}`,
-      detalhesCofresHoje,
-      `*Total Reservado em Cofres Manuais Hoje:* R$ ${totalCofresManuaisHoje.toFixed(2)}`,
+      `- Cofre Automatico (5% s/ Pix, Debito e Credito - Base R$ ${baseCofre5Dia.toFixed(2)}): R$ ${cofreAuto5Dia.toFixed(2)}`,
+      `- Cofre Cartao de Credito: R$ ${cartaoCofreDia.toFixed(2)}`,
+      `- Cofre Contas Mensais: R$ ${contasCofreDia.toFixed(2)}`,
+      `- Outro Cofre: R$ ${outroCofreDia.toFixed(2)}`,
+      detalhesCofresDia,
+      `*Total Reservado em Cofres Manuais no Dia:* R$ ${totalCofresManuaisDia.toFixed(2)}`,
       `----------------------------------`,
       `*3. RETIRADAS / DESPESAS DO CAIXA DE FLUXO:*`,
       detalhesSaidasFat,
-      `*Total Saidas Faturado (incl. cofres):* -R$ ${totalSaidasFatHoje.toFixed(2)}`,
-      `*Saldo Operacional do Dia:* R$ ${(entHoje - totalSaidasFatHoje).toFixed(2)}`,
+      `*Total Saidas Faturado (incl. cofres):* -R$ ${totalSaidasFatDia.toFixed(2)}`,
+      `*Saldo Operacional do Dia:* R$ ${(entDia - totalSaidasFatDia).toFixed(2)}`,
       `----------------------------------`,
       `*4. CAIXA DE TROCO (BASE R$ ${fundoTrocoBase.toFixed(2)}):*`,
       detalhesTroco,
-      `- Retiradas do Troco hoje: -R$ ${sangriaTrocoHoje.toFixed(2)}`,
-      `- Reposicoes no Troco hoje: +R$ ${repTrocoHoje.toFixed(2)}`,
+      `- Retiradas do Troco no dia: -R$ ${sangriaTrocoDia.toFixed(2)}`,
+      `- Reposicoes no Troco no dia: +R$ ${repTrocoDia.toFixed(2)}`,
       `*Saldo Atual do Troco:* R$ ${saldoTrocoAtual.toFixed(2)}`,
       `----------------------------------`,
       `*5. CONFERENCIA DA GAVETA FISICA:*`,
       `- Troco Atual na Gaveta: R$ ${saldoTrocoAtual.toFixed(2)}`,
-      `- Dinheiro Liquido Vendas: R$ ${(dinHoje - saidasDinFatHoje).toFixed(2)}`,
-      `*Total Esperado na Gaveta:* R$ ${gavetaEsperadaHoje.toFixed(2)}`,
+      `- Dinheiro Liquido Vendas: R$ ${(dinDia - saidasDinFatDia).toFixed(2)}`,
+      `*Total Esperado na Gaveta:* R$ ${gavetaEsperadaDia.toFixed(2)}`,
       contadoNum !== null ? `*Dinheiro Contado:* R$ ${contadoNum.toFixed(2)}` : null,
       quebraCaixa !== null ? `*Diferenca (Quebra/Sobra):* ${quebraCaixa >= 0 ? '+' : ''}R$ ${quebraCaixa.toFixed(2)}` : null,
       obsFechamento ? `\n*Obs:* ${obsFechamento}` : null
@@ -1890,12 +1952,15 @@ export default function App() {
     return linhas.join('\n');
   };
 
+  const gerarTextoFechamentoDiario = () => gerarTextoFechamentoPorData(dataFechamentoISO);
+
   const registrarESalvarFechamento = async (acao = 'salvar') => {
     const relatorioTexto = gerarTextoFechamentoDiario();
+    const dataReferenciaBR = isoParaBR(dataFechamentoISO) || hojeStr;
 
     const novoFechamento = {
       id: Date.now(),
-      data: hojeStr,
+      data: dataReferenciaBR,
       hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
       unidade: unidadeAtiva === 'todas' ? 'Todos os Pontos' : infoUnidadeAtual.nome,
       texto: relatorioTexto
@@ -1916,7 +1981,7 @@ export default function App() {
     } else if (acao === 'whatsapp') {
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(relatorioTexto)}`, '_blank');
     } else {
-      mostrarToast('Fechamento diário salvo na nuvem!');
+      mostrarToast(`Fechamento (${dataReferenciaBR}) salvo na nuvem!`);
     }
   };
 
@@ -2199,6 +2264,9 @@ export default function App() {
         aberto={modalFechamentoCaixa}
         onFechar={() => setModalFechamentoCaixa(false)}
         hojeStr={hojeStr}
+        hojeISO={hojeISO}
+        dataFechamentoISO={dataFechamentoISO}
+        setDataFechamentoISO={setDataFechamentoISO}
         totalGavetaFisica={totalGavetaFisica}
         dinheiroContado={dinheiroContadoFechamento}
         setDinheiroContado={setDinheiroContadoFechamento}
@@ -2852,6 +2920,8 @@ export default function App() {
             fundoTrocoBase={fundoTrocoBase}
             filtroPeriodoCaixa={filtroPeriodoCaixa}
             setFiltroPeriodoCaixa={setFiltroPeriodoCaixa}
+            periodoPersonalizado={periodoPersonalizado}
+            setPeriodoPersonalizado={setPeriodoPersonalizado}
             totalAReceber={totalAReceber}
             setModalFechamentoCaixa={setModalFechamentoCaixa}
             abrirPortalNFSe={abrirPortalNFSe}
