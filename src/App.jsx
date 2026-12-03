@@ -193,7 +193,8 @@ export default function App() {
     cofre_id: '',
     desc: '',
     valor: '',
-    forma: 'Pix'
+    forma: 'Pix',
+    dataISO: ''
   });
   const [transacaoEditando, setTransacaoEditando] = useState(null);
   const [novaConta, setNovaConta] = useState({ desc: '', valor: '', vencimento: '' });
@@ -1518,10 +1519,13 @@ export default function App() {
       ? 'Dinheiro'
       : (dadosBase.forma || 'Pix');
 
-    const dataAlvoStr =
-      typeof filtroPeriodoCaixa === 'string' && filtroPeriodoCaixa.startsWith('data:')
-        ? (isoParaBR(filtroPeriodoCaixa.replace('data:', '')) || hojeStr)
-        : hojeStr;
+    const dataEscolhidaISO =
+      dadosBase.dataISO ||
+      (typeof filtroPeriodoCaixa === 'string' && filtroPeriodoCaixa.startsWith('data:')
+        ? filtroPeriodoCaixa.replace('data:', '')
+        : hojeISO);
+
+    const dataAlvoStr = isoParaBR(dataEscolhidaISO) || hojeStr;
 
     const itemTrans = {
       id: Date.now(),
@@ -1552,15 +1556,16 @@ export default function App() {
       cofre_id: 'cartao_credito',
       desc: '',
       valor: '',
-      forma: 'Pix'
+      forma: 'Pix',
+      dataISO: ''
     });
     toggleForm('caixa', false);
     mostrarToast(
       ehCofre
-        ? `${dadosBase.tipo === 'saida' ? 'Reservado' : 'Resgatado'} no cofre ${cofreObj.label} (${formaFinal})!`
+        ? `${dadosBase.tipo === 'saida' ? 'Reservado' : 'Resgatado'} no cofre ${cofreObj.label} (${dataAlvoStr})!`
         : ehTroco
-        ? 'Movimentação registrada no Caixa de Troco!'
-        : `Lançamento registrado (${dataAlvoStr})!`
+        ? `Movimentação registrada no Troco (${dataAlvoStr})!`
+        : `Lançamento registrado em ${dataAlvoStr}!`
     );
     carregarDados(true);
   };
@@ -1772,17 +1777,14 @@ export default function App() {
 
   const transacoesFaturado = transacoesFiltradas.filter((t) => !isMovimentacaoTroco(t));
 
-  // Entradas operacionais (exclui troco, fiado e movimentações de cofre)
   const entradasOperacionaisFaturado = transacoesFaturado.filter(
     (t) => t.tipo === 'entrada' && t.forma !== 'A Receber (Fiado)' && !isMovimentacaoCofreManual(t)
   );
 
-  // Saídas operacionais normais do fluxo (exclui reservas manuais em cofres para exibir os dois de forma clara e conectada)
   const saidasOperacionaisNormais = transacoesFaturado.filter(
     (t) => t.tipo === 'saida' && !isMovimentacaoCofreManual(t)
   );
 
-  // Movimentações de cofres manuais no período: saída = guardado no cofre (retira do caixa de fluxo), entrada = resgatado do cofre
   const transacoesCofreManualPeriodo = transacoesFaturado.filter((t) => isMovimentacaoCofreManual(t));
 
   const saldoCofreManualPorId = (cofreId, lista = transacoesCofreManualPeriodo) =>
@@ -1812,7 +1814,6 @@ export default function App() {
   const totalSaidasFaturado = transacoesFaturado.filter((t) => t.tipo === 'saida').reduce((acc, t) => acc + Number(t.valor), 0);
   const custoInsumosPeriodo = entradasOperacionaisFaturado.reduce((acc, t) => acc + Number(t.custo_insumo || 0), 0);
 
-  // Fluxo disponível descontando saídas operacionais e reservas manuais nos cofres
   const saldoOperacionalFaturado = totalEntradas - totalSaidasFaturado;
   const lucroRealPeriodo = totalEntradas - saidasOperacionaisNormais.reduce((acc, t) => acc + Number(t.valor), 0) - custoInsumosPeriodo;
 
@@ -1822,39 +1823,55 @@ export default function App() {
   const saldoTrocoAtual = fundoTrocoBase + entradasTrocoGeral - saidasTrocoGeral;
   const diferencaReposicaoTroco = Math.max(0, fundoTrocoBase - saldoTrocoAtual);
 
-  const entradasPix = entradasOperacionaisFaturado.filter((t) => t.forma.includes('Pix')).reduce((acc, t) => acc + Number(t.valor), 0);
-  const entradasDinheiro = entradasOperacionaisFaturado.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
-  const saidasDinheiroFaturado = transacoesFaturado.filter((t) => t.tipo === 'saida' && t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
+  const isFormaDigital = (forma = '') => {
+    const f = String(forma || '').toLowerCase();
+    return (
+      f.includes('pix') ||
+      f.includes('débito') ||
+      f.includes('debito') ||
+      f.includes('crédito') ||
+      f.includes('credito') ||
+      f.includes('cartão') ||
+      f.includes('cartao') ||
+      f.includes('boleto')
+    );
+  };
+
+  const entradasPix = entradasOperacionaisFaturado
+    .filter((t) => String(t.forma || '').includes('Pix'))
+    .reduce((acc, t) => acc + Number(t.valor), 0);
+  const entradasDinheiro = entradasOperacionaisFaturado
+    .filter((t) => String(t.forma || '').includes('Dinheiro'))
+    .reduce((acc, t) => acc + Number(t.valor), 0);
+  const saidasDinheiroFaturado = transacoesFaturado
+    .filter((t) => t.tipo === 'saida' && String(t.forma || '').includes('Dinheiro'))
+    .reduce((acc, t) => acc + Number(t.valor), 0);
   const liquidoDinheiroFaturado = entradasDinheiro - saidasDinheiroFaturado;
   const totalGavetaFisica = saldoTrocoAtual + liquidoDinheiroFaturado;
-  const entradasCartao = entradasOperacionaisFaturado.filter((t) => t.forma.includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
-const isFormaDigital = (forma = '') => {
-  const f = forma.toLowerCase();
-  return (
-    f.includes('pix') ||
-    f.includes('débito') ||
-    f.includes('debito') ||
-    f.includes('crédito') ||
-    f.includes('credito') ||
-    f.includes('cartão') ||
-    f.includes('cartao') ||
-    f.includes('boleto')
-  );
-};
+  const entradasCartao = entradasOperacionaisFaturado
+    .filter((t) => String(t.forma || '').includes('Cartão'))
+    .reduce((acc, t) => acc + Number(t.valor), 0);
 
-const entradasCredito = entradasOperacionaisFaturado
-  .filter((t) => t.forma.toLowerCase().includes('crédito') || t.forma.toLowerCase().includes('credito'))
-  .reduce((acc, t) => acc + Number(t.valor), 0);
+  const entradasCredito = entradasOperacionaisFaturado
+    .filter((t) => {
+      const f = String(t.forma || '').toLowerCase();
+      return f.includes('crédito') || f.includes('credito');
+    })
+    .reduce((acc, t) => acc + Number(t.valor), 0);
 
-const entradasDebito = entradasOperacionaisFaturado
-  .filter((t) => t.forma.toLowerCase().includes('débito') || t.forma.toLowerCase().includes('debito'))
-  .reduce((acc, t) => acc + Number(t.valor), 0);
+  const entradasDebito = entradasOperacionaisFaturado
+    .filter((t) => {
+      const f = String(t.forma || '').toLowerCase();
+      return f.includes('débito') || f.includes('debito');
+    })
+    .reduce((acc, t) => acc + Number(t.valor), 0);
 
-const entradasContaDigital = entradasPix + entradasCartao;
-const saidasContaDigital = transacoesFaturado
-  .filter((t) => t.tipo === 'saida' && isFormaDigital(t.forma))
-  .reduce((acc, t) => acc + Number(t.valor), 0);
-const saldoContaDigital = entradasContaDigital - saidasContaDigital;
+  const entradasContaDigital = entradasPix + entradasCartao;
+  const saidasContaDigital = transacoesFaturado
+    .filter((t) => t.tipo === 'saida' && isFormaDigital(t.forma))
+    .reduce((acc, t) => acc + Number(t.valor), 0);
+  const saldoContaDigital = entradasContaDigital - saidasContaDigital;
+
   const gerarTextoFechamentoPorData = (dataISOAlvo = hojeISO) => {
     const dataBRAlvo = isoParaBR(dataISOAlvo) || hojeStr;
     const transDia = transacoesUnidade.filter(
@@ -1867,9 +1884,9 @@ const saldoContaDigital = entradasContaDigital - saidasContaDigital;
       (t) => t.tipo === 'entrada' && t.forma !== 'A Receber (Fiado)' && !isMovimentacaoCofreManual(t)
     );
     const entDia = entradasOpDia.reduce((acc, t) => acc + Number(t.valor), 0);
-    const pixDia = entradasOpDia.filter((t) => t.forma.includes('Pix')).reduce((acc, t) => acc + Number(t.valor), 0);
-    const dinDia = entradasOpDia.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
-    const cartDia = entradasOpDia.filter((t) => t.forma.includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const pixDia = entradasOpDia.filter((t) => String(t.forma || '').includes('Pix')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const dinDia = entradasOpDia.filter((t) => String(t.forma || '').includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const cartDia = entradasOpDia.filter((t) => String(t.forma || '').includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
     const fiadoDia = fatDia.filter((t) => t.tipo === 'entrada' && t.forma === 'A Receber (Fiado)').reduce((acc, t) => acc + Number(t.valor), 0);
 
     const baseCofre5Dia = entradasOpDia.filter(isEntradaElegivelCofre5).reduce((acc, t) => acc + Number(t.valor), 0);
@@ -1883,7 +1900,7 @@ const saldoContaDigital = entradasContaDigital - saidasContaDigital;
 
     const saidasFatDiaLista = fatDia.filter((t) => t.tipo === 'saida');
     const totalSaidasFatDia = saidasFatDiaLista.reduce((acc, t) => acc + Number(t.valor), 0);
-    const saidasDinFatDia = saidasFatDiaLista.filter((t) => t.forma.includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
+    const saidasDinFatDia = saidasFatDiaLista.filter((t) => String(t.forma || '').includes('Dinheiro')).reduce((acc, t) => acc + Number(t.valor), 0);
 
     const movTrocoDiaLista = trocoDia;
     const sangriaTrocoDia = trocoDia.filter((t) => t.tipo === 'saida').reduce((acc, t) => acc + Number(t.valor), 0);
@@ -2915,11 +2932,6 @@ const saldoContaDigital = entradasContaDigital - saidasContaDigital;
 
         {abaAtiva === 'caixa' && (
           <AbaCaixa
-          entradasCredito={entradasCredito}
-entradasDebito={entradasDebito}
-entradasContaDigital={entradasContaDigital}
-saidasContaDigital={saidasContaDigital}
-saldoContaDigital={saldoContaDigital}
             temaUnidade={temaUnidade}
             unidadeAtiva={unidadeAtiva}
             infoUnidadeAtual={infoUnidadeAtual}
@@ -2943,6 +2955,11 @@ saldoContaDigital={saldoContaDigital}
             setModalConfigUnidades={setModalConfigUnidades}
             totalGavetaFisica={totalGavetaFisica}
             entradasPix={entradasPix}
+            entradasDebito={entradasDebito}
+            entradasCredito={entradasCredito}
+            entradasContaDigital={entradasContaDigital}
+            saidasContaDigital={saidasContaDigital}
+            saldoContaDigital={saldoContaDigital}
             liquidoDinheiroFaturado={liquidoDinheiroFaturado}
             entradasCartao={entradasCartao}
             transacoesFiltradas={transacoesFiltradas}
@@ -2964,6 +2981,7 @@ saldoContaDigital={saldoContaDigital}
             darBaixaBoleto={darBaixaBoleto}
             reabrirBoleto={reabrirBoleto}
             excluirContaPagar={excluirContaPagar}
+            hojeStr={hojeStr}
             hojeISO={hojeISO}
             cofresManuaisFixos={COFRES_MANUAIS_FIXOS}
             identificarCofreManual={identificarCofreManual}
