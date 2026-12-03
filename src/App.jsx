@@ -1828,7 +1828,33 @@ export default function App() {
   const liquidoDinheiroFaturado = entradasDinheiro - saidasDinheiroFaturado;
   const totalGavetaFisica = saldoTrocoAtual + liquidoDinheiroFaturado;
   const entradasCartao = entradasOperacionaisFaturado.filter((t) => t.forma.includes('Cartão')).reduce((acc, t) => acc + Number(t.valor), 0);
+const isFormaDigital = (forma = '') => {
+  const f = forma.toLowerCase();
+  return (
+    f.includes('pix') ||
+    f.includes('débito') ||
+    f.includes('debito') ||
+    f.includes('crédito') ||
+    f.includes('credito') ||
+    f.includes('cartão') ||
+    f.includes('cartao') ||
+    f.includes('boleto')
+  );
+};
 
+const entradasCredito = entradasOperacionaisFaturado
+  .filter((t) => t.forma.toLowerCase().includes('crédito') || t.forma.toLowerCase().includes('credito'))
+  .reduce((acc, t) => acc + Number(t.valor), 0);
+
+const entradasDebito = entradasOperacionaisFaturado
+  .filter((t) => t.forma.toLowerCase().includes('débito') || t.forma.toLowerCase().includes('debito'))
+  .reduce((acc, t) => acc + Number(t.valor), 0);
+
+const entradasContaDigital = entradasPix + entradasCartao;
+const saidasContaDigital = transacoesFaturado
+  .filter((t) => t.tipo === 'saida' && isFormaDigital(t.forma))
+  .reduce((acc, t) => acc + Number(t.valor), 0);
+const saldoContaDigital = entradasContaDigital - saidasContaDigital;
   const gerarTextoFechamentoPorData = (dataISOAlvo = hojeISO) => {
     const dataBRAlvo = isoParaBR(dataISOAlvo) || hojeStr;
     const transDia = transacoesUnidade.filter(
@@ -2889,6 +2915,11 @@ export default function App() {
 
         {abaAtiva === 'caixa' && (
           <AbaCaixa
+          entradasCredito={entradasCredito}
+entradasDebito={entradasDebito}
+entradasContaDigital={entradasContaDigital}
+saidasContaDigital={saidasContaDigital}
+saldoContaDigital={saldoContaDigital}
             temaUnidade={temaUnidade}
             unidadeAtiva={unidadeAtiva}
             infoUnidadeAtual={infoUnidadeAtual}

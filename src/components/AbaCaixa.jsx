@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   ClipboardCheck,
   Receipt,
@@ -37,9 +37,14 @@ export default function AbaCaixa({
   custoInsumosPeriodo,
   setModalConfigUnidades,
   totalGavetaFisica,
-  entradasPix,
-  liquidoDinheiroFaturado,
-  entradasCartao,
+  entradasPix = 0,
+  entradasDebito = 0,
+  entradasCredito = 0,
+  entradasContaDigital = 0,
+  saidasContaDigital = 0,
+  saldoContaDigital = 0,
+  liquidoDinheiroFaturado = 0,
+  entradasCartao = 0,
   transacoesFiltradas,
   isMovimentacaoTroco,
   formAberto,
@@ -81,6 +86,8 @@ export default function AbaCaixa({
     valor: '',
     tipo: 'saida'
   });
+
+  const inputDiaRef = useRef(null);
 
   const isDataEspecifica =
     typeof filtroPeriodoCaixa === 'string' && filtroPeriodoCaixa.startsWith('data:');
@@ -204,6 +211,13 @@ export default function AbaCaixa({
     }
   };
 
+  const abrirCalendarioDia = () => {
+    try {
+      inputDiaRef.current?.showPicker?.();
+    } catch {}
+    inputDiaRef.current?.focus();
+  };
+
   return (
     <div className="space-y-5">
       <div className="bg-slate-900 p-3 rounded-xl border border-slate-800 space-y-3">
@@ -233,29 +247,41 @@ export default function AbaCaixa({
             ))}
 
             <div
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition ${
+              onClick={abrirCalendarioDia}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
                 isDataEspecifica
                   ? `${temaUnidade.botaoAtivo} border-transparent`
-                  : 'bg-slate-950 text-slate-300 border-slate-800'
+                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
               }`}
               title="Visualizar e editar lançamentos de um dia específico"
             >
               <Calendar size={13} className="shrink-0" />
               <span className="whitespace-nowrap">Dia:</span>
               <input
+                ref={inputDiaRef}
                 type="date"
                 max={hojeISO || undefined}
                 value={dataEspecificaSelecionada}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  try {
+                    e.currentTarget.showPicker?.();
+                  } catch {}
+                }}
                 onChange={(e) => {
                   const valorData = e.target.value;
                   setFiltroPeriodoCaixa(valorData ? `data:${valorData}` : 'hoje');
                 }}
+                style={{ colorScheme: 'dark' }}
                 className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
               />
               {isDataEspecifica && (
                 <button
                   type="button"
-                  onClick={() => setFiltroPeriodoCaixa('hoje')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFiltroPeriodoCaixa('hoje');
+                  }}
                   className="ml-0.5 p-0.5 rounded hover:bg-black/20"
                   title="Voltar para Hoje"
                 >
@@ -301,6 +327,7 @@ export default function AbaCaixa({
                 type="date"
                 value={dataInicio}
                 onChange={(e) => atualizarIntervaloData('inicio', e.target.value)}
+                style={{ colorScheme: 'dark' }}
                 className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100 font-semibold"
               />
             </label>
@@ -311,6 +338,7 @@ export default function AbaCaixa({
                 min={dataInicio || undefined}
                 value={dataFim}
                 onChange={(e) => atualizarIntervaloData('fim', e.target.value)}
+                style={{ colorScheme: 'dark' }}
                 className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100 font-semibold"
               />
             </label>
@@ -559,18 +587,41 @@ export default function AbaCaixa({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 bg-slate-900/60 p-3 rounded-xl border border-slate-800 text-xs">
-        <div>
-          <span className="text-slate-400 block">Pix (Faturado):</span>
-          <strong className="text-emerald-400">R$ {entradasPix.toFixed(2)}</strong>
+      <div className="bg-slate-900/80 p-3.5 rounded-xl border border-sky-800/60 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <div>
+            <span className="font-bold text-sky-300 uppercase tracking-wide block">
+              Conta Bancária / Digital (Pix + Débito + Crédito)
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Entradas: +R$ {Number(entradasContaDigital || 0).toFixed(2)} • Saídas/Cofres: -R$ {Number(saidasContaDigital || 0).toFixed(2)} (Cartão total: R$ {Number(entradasCartao || 0).toFixed(2)})
+            </span>
+          </div>
+          <div className="text-right">
+            <span className="text-[10px] text-slate-400 block">Saldo na Conta</span>
+            <strong className={`text-base font-extrabold ${Number(saldoContaDigital || 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              R$ {Number(saldoContaDigital || 0).toFixed(2)}
+            </strong>
+          </div>
         </div>
-        <div>
-          <span className="text-slate-400 block">Dinheiro (Faturado):</span>
-          <strong className="text-amber-400">R$ {liquidoDinheiroFaturado.toFixed(2)}</strong>
-        </div>
-        <div>
-          <span className="text-slate-400 block">Cartão (Faturado):</span>
-          <strong className="text-sky-400">R$ {entradasCartao.toFixed(2)}</strong>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div>
+            <span className="text-slate-400 block">Pix (Entradas):</span>
+            <strong className="text-emerald-400">R$ {Number(entradasPix || 0).toFixed(2)}</strong>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Débito (Entradas):</span>
+            <strong className="text-cyan-400">R$ {Number(entradasDebito || 0).toFixed(2)}</strong>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Crédito (Entradas):</span>
+            <strong className="text-sky-400">R$ {Number(entradasCredito || 0).toFixed(2)}</strong>
+          </div>
+          <div>
+            <span className="text-slate-400 block">Dinheiro (Líquido):</span>
+            <strong className="text-amber-400">R$ {Number(liquidoDinheiroFaturado || 0).toFixed(2)}</strong>
+          </div>
         </div>
       </div>
 
@@ -782,6 +833,7 @@ export default function AbaCaixa({
                                 data: novoISO ? formatarDataBR(novoISO) : transacaoEditando.data
                               });
                             }}
+                            style={{ colorScheme: 'dark' }}
                             className="w-full bg-transparent text-xs font-bold text-slate-100 outline-none"
                           />
                         </div>
@@ -913,6 +965,7 @@ export default function AbaCaixa({
                   required
                   value={novaConta.vencimento}
                   onChange={(e) => setNovaConta({ ...novaConta, vencimento: e.target.value })}
+                  style={{ colorScheme: 'dark' }}
                   className="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm"
                 />
                 <button type="submit" className={`${temaUnidade.botaoAtivo} font-bold px-4 rounded-lg text-xs`}>
