@@ -258,28 +258,6 @@ export default function App() {
   });
   const [filtroStatusOrcamento, setFiltroStatusOrcamento] = useState('standby');
 
-<<<<<<< HEAD
-  const unidadeOperacional = unidadeAtiva === 'todas' ? 'ponto1' : unidadeAtiva;
-  const infoUnidadeAtual = unidadesConfig.find((u) => u.id === unidadeOperacional) || unidadesConfig[0];
-  const funcionarioPadraoUnidade = funcionarios.find((f) => f.unidade === unidadeOperacional) || funcionarios[0] || null;
-
-  const formatLocalISO = (date) => {
-    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
-    return new Date(date.getTime() - offsetMs).toISOString().split('T')[0];
-  };
-
-  const isoParaBR = (iso = '') => {
-    const partes = String(iso).split('-');
-    if (partes.length !== 3) return '';
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
-  };
-
-  const hojeStr = new Date().toLocaleDateString('pt-BR');
-  const hojeISO = formatLocalISO(new Date());
-  const limiteProximosDiasISO = formatLocalISO(new Date(Date.now() + 3 * 24 * 60 * 60 * 1000));
-
-=======
->>>>>>> c517169 (Atualizacao automatica App.jsx)
   const fundoTrocoBase = unidadeAtiva === 'todas'
     ? unidadesConfig.reduce((acc, u) => acc + Number(u.fundo_troco ?? 200), 0)
     : Number(infoUnidadeAtual?.fundo_troco ?? 200);
@@ -1766,8 +1744,6 @@ export default function App() {
       const dataItem = String(t.data || '').trim();
       return dataItem === brAlvo || dataItem.startsWith(isoAlvo);
     }
-<<<<<<< HEAD
-=======
     if (filtroPeriodoCaixa === 'periodo') {
       const itemISO = parseDataTransacaoISO(t.data);
       if (!itemISO) return false;
@@ -1775,7 +1751,6 @@ export default function App() {
       if (periodoPersonalizado?.fim && itemISO > periodoPersonalizado.fim) return false;
       return true;
     }
->>>>>>> c517169 (Atualizacao automatica App.jsx)
     if (filtroPeriodoCaixa === 'todos' || filtroPeriodoCaixa === 'cofres') return true;
     if (filtroPeriodoCaixa === 'areceber') return t.forma === 'A Receber (Fiado)';
     if (filtroPeriodoCaixa === 'troco') return isMovimentacaoTroco(t);
