@@ -723,7 +723,7 @@ export default function App() {
   const percentualTaxaPdv = (formaPgto.includes('Cartão') && taxaSelecionadaObj) ? Number(taxaSelecionadaObj.valor || 0) : 0;
   const valorTaxaMaquininhaPdv = (totalLiquidoPdv * percentualTaxaPdv) / 100;
 
-  const finalizarVendaPdv = async () => {
+  const finalizarVendaPdv = async (configMisto = null) => {
     if (carrinho.length === 0) return;
     setLoading(true);
 
@@ -737,24 +737,59 @@ export default function App() {
     const prefixoCliente = clientePdv.nome ? ` (${clientePdv.nome})` : '';
     const detalheForma = (formaPgto.includes('Cartão') && taxaSelecionadaObj) ? `${formaPgto} - ${taxaSelecionadaObj.nome}` : formaPgto;
 
-    const novaTrans = {
-      id: Date.now(),
-      tipo: 'entrada',
-      origem_caixa: 'faturado',
-      desc: `PDV${prefixoCliente}: ${resumoDesc}${clientePdv.obs ? ` [${clientePdv.obs}]` : ''}`,
-      valor: totalLiquidoPdv,
-      custo_insumo: custoTotalComTaxa,
-      forma: detalheForma,
-      data: hojeStr,
-      timestamp: Date.now(),
-      unidade: unidadeOperacional
-    };
+    const ehMistoValido =
+      Boolean(configMisto?.misto) &&
+      Number(configMisto?.valorPrincipal || 0) > 0 &&
+      Number(configMisto?.valorSecundario || 0) > 0;
 
-    setTransacoes((prev) => [novaTrans, ...prev]);
-    const { error } = await supabase.from('transacoes').insert([novaTrans]);
+    const agoraTs = Date.now();
+    const registrosInserir = ehMistoValido
+      ? [
+          {
+            id: agoraTs,
+            tipo: 'entrada',
+            origem_caixa: 'faturado',
+            desc: `PDV${prefixoCliente} [Parte 1/2]: ${resumoDesc}${clientePdv.obs ? ` [${clientePdv.obs}]` : ''}`,
+            valor: Number(configMisto.valorPrincipal),
+            custo_insumo: custoTotalComTaxa,
+            forma: configMisto.formaPrincipal || detalheForma,
+            data: hojeStr,
+            timestamp: agoraTs,
+            unidade: unidadeOperacional
+          },
+          {
+            id: agoraTs + 1,
+            tipo: 'entrada',
+            origem_caixa: 'faturado',
+            desc: `PDV${prefixoCliente} [Parte 2/2]: ${resumoDesc}${clientePdv.obs ? ` [${clientePdv.obs}]` : ''}`,
+            valor: Number(configMisto.valorSecundario),
+            custo_insumo: 0,
+            forma: configMisto.formaSecundaria,
+            data: hojeStr,
+            timestamp: agoraTs + 1,
+            unidade: unidadeOperacional
+          }
+        ]
+      : [
+          {
+            id: agoraTs,
+            tipo: 'entrada',
+            origem_caixa: 'faturado',
+            desc: `PDV${prefixoCliente}: ${resumoDesc}${clientePdv.obs ? ` [${clientePdv.obs}]` : ''}`,
+            valor: totalLiquidoPdv,
+            custo_insumo: custoTotalComTaxa,
+            forma: detalheForma,
+            data: hojeStr,
+            timestamp: agoraTs,
+            unidade: unidadeOperacional
+          }
+        ];
+
+    setTransacoes((prev) => [...registrosInserir.slice().reverse(), ...prev]);
+    const { error } = await supabase.from('transacoes').insert(registrosInserir);
     if (error) {
-      const { origem_caixa, ...transBasica } = novaTrans;
-      const resFallback = await supabase.from('transacoes').insert([transBasica]);
+      const registrosBasicos = registrosInserir.map(({ origem_caixa, ...rest }) => rest);
+      const resFallback = await supabase.from('transacoes').insert(registrosBasicos);
       if (resFallback.error) {
         mostrarToast('Erro ao salvar venda: ' + resFallback.error.message, 'erro');
         setLoading(false);
@@ -774,13 +809,17 @@ export default function App() {
       await garantirCadastroCliente(clientePdv.nome, clientePdv.tel, '', `Compra PDV: ${resumoDesc}`);
     }
 
+    const formaRecibo = ehMistoValido
+      ? `${configMisto.formaPrincipal} (R$ ${Number(configMisto.valorPrincipal).toFixed(2)}) + ${configMisto.formaSecundaria} (R$ ${Number(configMisto.valorSecundario).toFixed(2)})`
+      : detalheForma;
+
     setComprovanteAtivo({
       origem: 'Venda no Balcao (PDV)',
       cliente: clientePdv.nome || '',
       tel: clientePdv.tel || '',
       itensTexto: `${linhasRecibo}${linhaDesconto}`,
       total: totalLiquidoPdv,
-      forma: detalheForma,
+      forma: formaRecibo,
       obs: clientePdv.obs || '',
       garantia: '90 dias',
       unidade: unidadeOperacional
@@ -2750,6 +2789,7 @@ export default function App() {
             infoUnidadeAtual={infoUnidadeAtual}
             loading={loading}
             clientes={clientes}
+            transacoes={transacoesUnidade}
             mostrarToast={mostrarToast}
             estoqueUnidade={estoqueUnidade}
             buscaPdv={buscaPdv}
@@ -2841,6 +2881,7 @@ export default function App() {
             infoUnidadeAtual={infoUnidadeAtual}
             unidadeOperacional={unidadeOperacional}
             clientes={clientes}
+            transacoes={transacoesUnidade}
             mostrarToast={mostrarToast}
             funcionarios={funcionarios}
             funcionarioPadraoUnidade={funcionarioPadraoUnidade}
@@ -2867,6 +2908,7 @@ export default function App() {
             setComprovanteAtivo={setComprovanteAtivo}
             abrirPortalNFSe={abrirPortalNFSe}
             excluirOS={excluirOS}
+            onAtualizarDados={carregarDados}
           />
         )}
 
@@ -2876,6 +2918,7 @@ export default function App() {
             infoUnidadeAtual={infoUnidadeAtual}
             unidadeOperacional={unidadeOperacional}
             clientes={clientes}
+            transacoes={transacoesUnidade}
             mostrarToast={mostrarToast}
             funcionarios={funcionarios}
             funcionarioPadraoUnidade={funcionarioPadraoUnidade}
@@ -2900,6 +2943,7 @@ export default function App() {
             uploadFotoEvidencia={(arq) => uploadFotoEvidencia(arq, 'socorros')}
             setComprovanteAtivo={setComprovanteAtivo}
             excluirAgendamento={excluirAgendamento}
+            onAtualizarDados={carregarDados}
           />
         )}
 

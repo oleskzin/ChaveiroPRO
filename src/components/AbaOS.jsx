@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Plus,
   X,
@@ -12,16 +12,21 @@ import {
   Trash2,
   Search,
   MessageCircle,
-  Camera
+  Camera,
+  Edit2,
+  RotateCcw,
+  History
 } from 'lucide-react';
 import ClienteAutocomplete from './ClienteAutocomplete';
 import { montarURLWhatsAppSeguro } from '../utils/formatters';
+import { supabase } from '../supabase';
 
 export default function AbaOS({
   temaUnidade,
   infoUnidadeAtual,
   unidadeOperacional,
   clientes,
+  transacoes = [],
   mostrarToast,
   funcionarios,
   funcionarioPadraoUnidade,
@@ -47,12 +52,31 @@ export default function AbaOS({
   uploadFotoEvidencia,
   setComprovanteAtivo,
   abrirPortalNFSe,
-  excluirOS
+  excluirOS,
+  onAtualizarDados
 }) {
   const [buscaOS, setBuscaOS] = useState('');
   const [enviandoFotoForm, setEnviandoFotoForm] = useState(false);
   const [fotoConclusaoPorOS, setFotoConclusaoPorOS] = useState({});
   const [concluindoFotoId, setConcluindoFotoId] = useState(null);
+  const [osEditando, setOsEditando] = useState(null);
+
+  const clienteFichaOS = useMemo(() => {
+    const nomeTermo = (novaOS?.cliente || '').trim().toLowerCase();
+    if (!nomeTermo) return null;
+    const cli =
+      clientes.find((c) => (c.nome || '').toLowerCase() === nomeTermo) ||
+      clientes.find((c) => (c.nome || '').toLowerCase().includes(nomeTermo));
+    const hist = (transacoes || []).filter((t) => (t.desc || '').toLowerCase().includes(nomeTermo));
+    const fiadoAberto = hist
+      .filter((t) => t.tipo === 'entrada' && (t.forma || '').toLowerCase().includes('fiado'))
+      .reduce((acc, t) => acc + Number(t.valor || 0), 0);
+    return {
+      cli,
+      ultimo: hist[0] || null,
+      fiadoAberto
+    };
+  }, [clientes, transacoes, novaOS?.cliente]);
 
   const termoLimpo = buscaOS.trim().toLowerCase();
   const osFiltradasBusca = termoLimpo
@@ -123,6 +147,60 @@ export default function AbaOS({
     });
   };
 
+  const reabrirOS = async (os) => {
+    const { error } = await supabase
+      .from('ordens_servico')
+      .update({ status: 'pendente' })
+      .eq('id', os.id);
+    if (error) {
+      mostrarToast('Erro ao reabrir OS.', 'erro');
+      return;
+    }
+    mostrarToast(`OS Nº ${String(os.id).slice(-4)} reaberta como pendente!`);
+    if (typeof onAtualizarDados === 'function') onAtualizarDados(true);
+  };
+
+  const salvarEdicaoOS = async (e) => {
+    e.preventDefault();
+    if (!osEditando || !osEditando.cliente || !osEditando.desc) return;
+
+    const funcObj = osEditando.funcionario_id
+      ? funcionarios.find((f) => f.id.toString() === osEditando.funcionario_id.toString())
+      : null;
+
+    const payload = {
+      cliente: osEditando.cliente.trim(),
+      tel: (osEditando.tel || '').trim(),
+      endereco: (osEditando.endereco || '').trim(),
+      desc: osEditando.desc.trim(),
+      valor: Math.max(0, Number(osEditando.valor || 0)),
+      forma_pgto: osEditando.forma_pgto || 'Receber na Entrega (Pix/Cartão)',
+      funcionario_nome: funcObj ? funcObj.nome : (osEditando.funcionario_nome || ''),
+      funcionario_tel: funcObj ? funcObj.tel : (osEditando.funcionario_tel || '')
+    };
+
+    const { error } = await supabase.from('ordens_servico').update(payload).eq('id', osEditando.id);
+    if (error) {
+      const { error: errBasico } = await supabase
+        .from('ordens_servico')
+        .update({
+          cliente: payload.cliente,
+          tel: payload.tel,
+          desc: payload.endereco ? `${payload.desc} | End: ${payload.endereco}` : payload.desc,
+          valor: payload.valor
+        })
+        .eq('id', osEditando.id);
+      if (errBasico) {
+        mostrarToast('Erro ao salvar edição da OS.', 'erro');
+        return;
+      }
+    }
+
+    setOsEditando(null);
+    mostrarToast('Ordem de Serviço atualizada!');
+    if (typeof onAtualizarDados === 'function') onAtualizarDados(true);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -179,6 +257,70 @@ export default function AbaOS({
         </div>
       </div>
 
+      {osEditando && (
+        <form onSubmit={salvarEdicaoOS} className="bg-slate-900 p-4 rounded-xl border border-amber-500/60 space-y-3 shadow-lg">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span className="text-xs font-bold uppercase text-amber-400">
+              Editando OS Nº {String(osEditando.id).slice(-4)}
+            </span>
+            <button type="button" onClick={() => setOsEditando(null)} className="text-slate-400 hover:text-white">
+              <X size={16} />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              required
+              placeholder="Cliente *"
+              value={osEditando.cliente}
+              onChange={(e) => setOsEditando({ ...osEditando, cliente: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+            <input
+              type="tel"
+              placeholder="WhatsApp"
+              value={osEditando.tel || ''}
+              onChange={(e) => setOsEditando({ ...osEditando, tel: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Endereço"
+              value={osEditando.endereco || ''}
+              onChange={(e) => setOsEditando({ ...osEditando, endereco: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              required
+              placeholder="Descrição do serviço *"
+              value={osEditando.desc}
+              onChange={(e) => setOsEditando({ ...osEditando, desc: e.target.value })}
+              className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              required
+              value={osEditando.valor}
+              onChange={(e) => setOsEditando({ ...osEditando, valor: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-bold text-amber-400"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOsEditando(null)} className="bg-slate-800 text-slate-300 px-3.5 py-2 rounded-lg text-xs font-bold">
+              Cancelar
+            </button>
+            <button type="submit" className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-lg text-xs font-bold">
+              Salvar Alterações
+            </button>
+          </div>
+        </form>
+      )}
+
       {formAberto.os && (
         <form onSubmit={(e) => criarOS(e, false)} className="bg-slate-900 p-4 rounded-xl border border-slate-700 space-y-3 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -205,6 +347,38 @@ export default function AbaOS({
               </button>
             </div>
           </div>
+
+          {clienteFichaOS?.cli && (
+            <div className="bg-slate-950 border border-sky-800/60 rounded-lg px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
+                <span className="font-bold text-sky-300 flex items-center gap-1">
+                  <History size={12} /> {clienteFichaOS.cli.nome}
+                  {clienteFichaOS.fiadoAberto > 0 && (
+                    <span className="ml-1.5 bg-purple-950 text-purple-300 border border-purple-600/50 px-1.5 py-0.5 rounded">
+                      Fiado: R$ {clienteFichaOS.fiadoAberto.toFixed(2)}
+                    </span>
+                  )}
+                </span>
+                {clienteFichaOS.cli.endereco && (
+                  <p className="text-slate-300 truncate">End. salvo: {clienteFichaOS.cli.endereco}</p>
+                )}
+                {clienteFichaOS.ultimo && (
+                  <p className="text-slate-400 truncate">
+                    Último ({clienteFichaOS.ultimo.data}): {clienteFichaOS.ultimo.desc}
+                  </p>
+                )}
+              </div>
+              {clienteFichaOS.cli.endereco && novaOS.endereco !== clienteFichaOS.cli.endereco && (
+                <button
+                  type="button"
+                  onClick={() => setNovaOS({ ...novaOS, endereco: clienteFichaOS.cli.endereco })}
+                  className="bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-700 px-2.5 py-1 rounded font-bold shrink-0"
+                >
+                  Usar Endereço Salvo
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
@@ -426,11 +600,21 @@ export default function AbaOS({
           return (
             <div key={os.id} className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col justify-between space-y-3">
               <div>
-                <div className="flex justify-between items-start">
+                <div className="flex justify-between items-start gap-2">
                   <span className="text-xs font-mono text-slate-400">OS Nº {os.id.toString().slice(-4)} • {os.data}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded font-bold uppercase ${os.status === 'concluida' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'}`}>
-                    {os.status}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setOsEditando({ ...os })}
+                      className="text-amber-400 hover:text-amber-300 bg-slate-950 border border-slate-800 p-1 rounded"
+                      title="Editar OS"
+                    >
+                      <Edit2 size={12} />
+                    </button>
+                    <span className={`text-xs px-2 py-0.5 rounded font-bold uppercase ${os.status === 'concluida' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'}`}>
+                      {os.status}
+                    </span>
+                  </div>
                 </div>
                 <h3 className="font-bold text-base mt-1">{os.cliente}</h3>
                 {os.tel && <p className="text-xs text-slate-400 mt-0.5 flex items-center gap-1"><Phone size={11} /> {os.tel}</p>}
@@ -534,6 +718,14 @@ export default function AbaOS({
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => reabrirOS(os)}
+                        className="bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1 border border-slate-700"
+                        title="Reabrir OS como pendente"
+                      >
+                        <RotateCcw size={13} /> Reabrir
+                      </button>
                       <button
                         type="button"
                         onClick={() => setComprovanteAtivo({

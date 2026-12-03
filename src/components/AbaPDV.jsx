@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Search,
   X,
@@ -7,7 +7,9 @@ import {
   Trash2,
   ShoppingCart,
   CreditCard,
-  ChevronUp
+  ChevronUp,
+  History,
+  Split
 } from 'lucide-react';
 import ClienteAutocomplete from './ClienteAutocomplete';
 
@@ -15,7 +17,8 @@ export default function AbaPDV({
   temaUnidade,
   infoUnidadeAtual,
   loading,
-  clientes,
+  clientes = [],
+  transacoes = [],
   mostrarToast,
   estoqueUnidade,
   buscaPdv,
@@ -54,6 +57,59 @@ export default function AbaPDV({
   comandaMobileAberta,
   setComandaMobileAberta
 }) {
+  const [pagamentoMisto, setPagamentoMisto] = useState(false);
+  const [formaSecundaria, setFormaSecundaria] = useState('Dinheiro');
+  const [valorPrincipalMisto, setValorPrincipalMisto] = useState('');
+
+  const clienteEncontrado = useMemo(() => {
+    const termo = (clientePdv?.nome || '').trim().toLowerCase();
+    if (!termo) return null;
+    return (
+      clientes.find((c) => (c.nome || '').toLowerCase() === termo) ||
+      clientes.find((c) => (c.nome || '').toLowerCase().includes(termo)) ||
+      null
+    );
+  }, [clientes, clientePdv?.nome]);
+
+  const resumoHistoricoCliente = useMemo(() => {
+    if (!clienteEncontrado) return null;
+    const nomeLower = (clienteEncontrado.nome || '').toLowerCase();
+    const historico = (transacoes || []).filter((t) =>
+      (t.desc || '').toLowerCase().includes(nomeLower)
+    );
+    const fiadoAberto = historico
+      .filter((t) => t.tipo === 'entrada' && (t.forma || '').toLowerCase().includes('fiado'))
+      .reduce((acc, t) => acc + Number(t.valor || 0), 0);
+    const ultimo = historico[0] || null;
+    return {
+      totalRegistros: historico.length,
+      fiadoAberto,
+      ultimo
+    };
+  }, [clienteEncontrado, transacoes]);
+
+  const valorPrincipalNum = Math.min(
+    Math.max(0, Number(valorPrincipalMisto || 0)),
+    totalLiquidoPdv
+  );
+  const valorSecundarioNum = Math.max(0, Number((totalLiquidoPdv - valorPrincipalNum).toFixed(2)));
+
+  const executarConfirmacaoPDV = async () => {
+    if (pagamentoMisto && totalLiquidoPdv > 0 && valorSecundarioNum > 0) {
+      await finalizarVendaPdv({
+        misto: true,
+        formaPrincipal: formaPgto,
+        valorPrincipal: valorPrincipalNum,
+        formaSecundaria,
+        valorSecundario: valorSecundarioNum
+      });
+      setValorPrincipalMisto('');
+      setPagamentoMisto(false);
+      return;
+    }
+    await finalizarVendaPdv();
+  };
+
   const renderComandaPDV = () => (
     <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col justify-between space-y-4">
       <div className="space-y-3">
@@ -78,7 +134,12 @@ export default function AbaPDV({
             clientes={clientes}
             placeholder="Puxar cliente salvo..."
             onSelecionar={(c) => {
-              setClientePdv({ ...clientePdv, nome: c.nome, tel: c.tel || '' });
+              setClientePdv({
+                ...clientePdv,
+                nome: c.nome,
+                tel: c.tel || '',
+                obs: clientePdv.obs || c.obs || ''
+              });
               mostrarToast(`Cliente ${c.nome} selecionado!`);
             }}
           />
@@ -105,6 +166,29 @@ export default function AbaPDV({
               className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm"
             />
           </div>
+
+          {clienteEncontrado && (
+            <div className="bg-slate-900/90 border border-sky-800/60 rounded-lg p-2.5 text-[11px] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-sky-300 flex items-center gap-1">
+                  <History size={12} /> Ficha: {clienteEncontrado.nome}
+                </span>
+                {resumoHistoricoCliente?.fiadoAberto > 0 && (
+                  <span className="bg-purple-950 text-purple-300 border border-purple-600/50 px-1.5 py-0.5 rounded font-bold">
+                    Fiado em aberto: R$ {resumoHistoricoCliente.fiadoAberto.toFixed(2)}
+                  </span>
+                )}
+              </div>
+              {clienteEncontrado.endereco && (
+                <p className="text-slate-300 truncate">End: {clienteEncontrado.endereco}</p>
+              )}
+              {resumoHistoricoCliente?.ultimo && (
+                <p className="text-slate-400 truncate">
+                  Último ({resumoHistoricoCliente.ultimo.data}): {resumoHistoricoCliente.ultimo.desc} — R$ {Number(resumoHistoricoCliente.ultimo.valor || 0).toFixed(2)}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {carrinho.length === 0 ? (
@@ -178,17 +262,72 @@ export default function AbaPDV({
         </div>
 
         <div className="space-y-2">
-          <select
-            value={formaPgto}
-            onChange={(e) => setFormaPgto(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <option>Pix</option>
-            <option>Dinheiro</option>
-            <option>Cartão de Débito</option>
-            <option>Cartão de Crédito</option>
-            <option>A Receber (Fiado)</option>
-          </select>
+          <div className="flex items-center justify-between gap-2">
+            <select
+              value={formaPgto}
+              onChange={(e) => setFormaPgto(e.target.value)}
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm"
+            >
+              <option>Pix</option>
+              <option>Dinheiro</option>
+              <option>Cartão de Débito</option>
+              <option>Cartão de Crédito</option>
+              <option>A Receber (Fiado)</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                const proximo = !pagamentoMisto;
+                setPagamentoMisto(proximo);
+                if (proximo && valorPrincipalMisto === '') {
+                  setValorPrincipalMisto((totalLiquidoPdv / 2).toFixed(2));
+                }
+              }}
+              className={`px-3 py-2.5 rounded-lg text-xs font-bold border flex items-center gap-1 transition ${
+                pagamentoMisto
+                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+              }`}
+              title="Dividir pagamento em duas formas ou parcial/fiado"
+            >
+              <Split size={14} /> Misto
+            </button>
+          </div>
+
+          {pagamentoMisto && (
+            <div className="bg-slate-950 p-2.5 rounded-lg border border-amber-500/40 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-amber-300 font-semibold">1º ({formaPgto}) R$:</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max={totalLiquidoPdv}
+                  value={valorPrincipalMisto}
+                  onChange={(e) => setValorPrincipalMisto(e.target.value)}
+                  className="w-28 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-right font-bold text-emerald-400"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <select
+                  value={formaSecundaria}
+                  onChange={(e) => setFormaSecundaria(e.target.value)}
+                  className="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs font-semibold text-slate-200"
+                >
+                  <option>Dinheiro</option>
+                  <option>Pix</option>
+                  <option>Cartão de Débito</option>
+                  <option>Cartão de Crédito</option>
+                  <option>A Receber (Fiado)</option>
+                </select>
+                <span className="font-bold text-amber-300">
+                  Restante: R$ {valorSecundarioNum.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          )}
 
           {formaPgto.includes('Cartão') && (
             <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 space-y-1.5">
@@ -218,7 +357,7 @@ export default function AbaPDV({
 
         <button
           type="button"
-          onClick={finalizarVendaPdv}
+          onClick={executarConfirmacaoPDV}
           disabled={carrinho.length === 0 || loading}
           className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold py-3.5 rounded-xl text-sm transition shadow"
         >

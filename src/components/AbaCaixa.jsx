@@ -11,7 +11,9 @@ import {
   Trash2,
   Vault,
   Send,
-  Calendar
+  Calendar,
+  ArrowLeftRight,
+  Banknote
 } from 'lucide-react';
 
 export default function AbaCaixa({
@@ -87,6 +89,8 @@ export default function AbaCaixa({
     tipo: 'saida',
     dataISO: ''
   });
+
+  const [filtroFormaCaixa, setFiltroFormaCaixa] = useState('todas');
 
   const inputDiaRef = useRef(null);
 
@@ -173,6 +177,20 @@ export default function AbaCaixa({
     };
   };
 
+  const bateFiltroForma = (forma = '') => {
+    if (filtroFormaCaixa === 'todas') return true;
+    const f = String(forma || '').toLowerCase();
+    if (filtroFormaCaixa === 'Pix') return f.includes('pix');
+    if (filtroFormaCaixa === 'Dinheiro') return f.includes('dinheiro');
+    if (filtroFormaCaixa === 'Crédito') return f.includes('crédito') || f.includes('credito');
+    if (filtroFormaCaixa === 'Débito') return f.includes('débito') || f.includes('debito');
+    if (filtroFormaCaixa === 'Boleto') return f.includes('boleto');
+    if (filtroFormaCaixa === 'Fiado') return f.includes('fiado') || f.includes('receber');
+    return true;
+  };
+
+  const transacoesExibidas = (transacoesFiltradas || []).filter((t) => bateFiltroForma(t.forma));
+
   const registrarDisparoManualCofre = async (e) => {
     e.preventDefault();
     const valorNum = Number(disparoManual.valor);
@@ -203,6 +221,31 @@ export default function AbaCaixa({
       tipo: 'saida',
       dataISO: ''
     });
+  };
+
+  const aplicarAtalhoRapidoCaixa = (preset) => {
+    toggleForm('caixa', true);
+    if (preset === 'separar_troco') {
+      setNovaTransacao({
+        ...novaTransacao,
+        origem_caixa: 'troco',
+        tipo: 'entrada',
+        forma: 'Dinheiro',
+        cofre_id: '',
+        desc: 'Reforço / Separação para Caixa de Troco',
+        dataISO: dataLancamentoAtualISO
+      });
+    } else if (preset === 'sangria_gaveta') {
+      setNovaTransacao({
+        ...novaTransacao,
+        origem_caixa: 'faturado',
+        tipo: 'saida',
+        forma: 'Dinheiro',
+        cofre_id: '',
+        desc: 'Sangria / Retirada da Gaveta',
+        dataISO: dataLancamentoAtualISO
+      });
+    }
   };
 
   const formatarDescricaoLimpa = (desc = '') =>
@@ -651,17 +694,60 @@ export default function AbaCaixa({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className={`font-bold text-sm ${temaUnidade.textoDestaque}`}>
-              Movimentações ({transacoesFiltradas.length}) — {infoUnidadeAtual.nome}
+              Movimentações ({transacoesExibidas.length}) — {infoUnidadeAtual.nome}
             </h3>
-            <button
-              type="button"
-              onClick={() => toggleForm('caixa')}
-              className={`${temaUnidade.botaoAtivo} text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1`}
-            >
-              {formAberto.caixa ? <><X size={13} /> Fechar</> : <><Plus size={13} /> Movimentar Caixa</>}
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => aplicarAtalhoRapidoCaixa('separar_troco')}
+                className="bg-sky-950/80 hover:bg-sky-900 text-sky-300 border border-sky-700/70 text-[11px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                title="Preencher atalho rápido para separar troco"
+              >
+                <ArrowLeftRight size={12} /> Separar Troco
+              </button>
+              <button
+                type="button"
+                onClick={() => aplicarAtalhoRapidoCaixa('sangria_gaveta')}
+                className="bg-amber-950/70 hover:bg-amber-900/80 text-amber-300 border border-amber-700/60 text-[11px] font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                title="Preencher atalho rápido para sangria da gaveta"
+              >
+                <Banknote size={12} /> Sangria
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleForm('caixa')}
+                className={`${temaUnidade.botaoAtivo} text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1`}
+              >
+                {formAberto.caixa ? <><X size={13} /> Fechar</> : <><Plus size={13} /> Movimentar Caixa</>}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950/90 p-1.5 rounded-lg border border-slate-800 text-[11px]">
+            {[
+              { id: 'todas', label: 'Todas Formas' },
+              { id: 'Pix', label: 'Pix' },
+              { id: 'Dinheiro', label: 'Dinheiro' },
+              { id: 'Débito', label: 'Débito' },
+              { id: 'Crédito', label: 'Crédito' },
+              { id: 'Boleto', label: 'Boleto' },
+              { id: 'Fiado', label: 'Fiado' }
+            ].map((formaOpt) => (
+              <button
+                key={formaOpt.id}
+                type="button"
+                onClick={() => setFiltroFormaCaixa(formaOpt.id)}
+                className={`px-2 py-1 rounded-md font-bold transition ${
+                  filtroFormaCaixa === formaOpt.id
+                    ? 'bg-slate-800 text-amber-300 border border-amber-500/40'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {formaOpt.label}
+              </button>
+            ))}
           </div>
 
           {formAberto.caixa && (
@@ -796,7 +882,7 @@ export default function AbaCaixa({
           )}
 
           <div className="space-y-2.5 max-h-[460px] overflow-y-auto">
-            {transacoesFiltradas.map((t) => {
+            {transacoesExibidas.map((t) => {
               const ehTrocoItem = isMovimentacaoTroco(t);
               const cofreIdItem = identificarCofreManual(t);
               const cofreLabelItem = cofreIdItem

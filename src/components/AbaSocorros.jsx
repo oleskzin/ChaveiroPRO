@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Plus,
   X,
@@ -10,16 +10,21 @@ import {
   Search,
   Navigation,
   MessageCircle,
-  Camera
+  Camera,
+  Edit2,
+  RotateCcw,
+  History
 } from 'lucide-react';
 import ClienteAutocomplete from './ClienteAutocomplete';
 import { montarURLWhatsAppSeguro } from '../utils/formatters';
+import { supabase } from '../supabase';
 
 export default function AbaSocorros({
   temaUnidade,
   infoUnidadeAtual,
   unidadeOperacional,
   clientes,
+  transacoes = [],
   mostrarToast,
   funcionarios,
   funcionarioPadraoUnidade,
@@ -43,12 +48,31 @@ export default function AbaSocorros({
   concluirAgendamento,
   uploadFotoEvidencia,
   setComprovanteAtivo,
-  excluirAgendamento
+  excluirAgendamento,
+  onAtualizarDados
 }) {
   const [buscaSocorro, setBuscaSocorro] = useState('');
   const [enviandoFotoForm, setEnviandoFotoForm] = useState(false);
   const [fotoConclusaoPorSocorro, setFotoConclusaoPorSocorro] = useState({});
   const [concluindoFotoId, setConcluindoFotoId] = useState(null);
+  const [socorroEditando, setSocorroEditando] = useState(null);
+
+  const clienteFichaSocorro = useMemo(() => {
+    const nomeTermo = (novoAgendamento?.cliente || '').trim().toLowerCase();
+    if (!nomeTermo) return null;
+    const cli =
+      clientes.find((c) => (c.nome || '').toLowerCase() === nomeTermo) ||
+      clientes.find((c) => (c.nome || '').toLowerCase().includes(nomeTermo));
+    const hist = (transacoes || []).filter((t) => (t.desc || '').toLowerCase().includes(nomeTermo));
+    const fiadoAberto = hist
+      .filter((t) => t.tipo === 'entrada' && (t.forma || '').toLowerCase().includes('fiado'))
+      .reduce((acc, t) => acc + Number(t.valor || 0), 0);
+    return {
+      cli,
+      ultimo: hist[0] || null,
+      fiadoAberto
+    };
+  }, [clientes, transacoes, novoAgendamento?.cliente]);
 
   const termoLimpo = buscaSocorro.trim().toLowerCase();
   const socorrosFiltradosBusca = termoLimpo
@@ -121,6 +145,44 @@ export default function AbaSocorros({
     });
   };
 
+  const reabrirSocorro = async (ag) => {
+    const { error } = await supabase
+      .from('agendamentos')
+      .update({ status: 'agendado' })
+      .eq('id', ag.id);
+    if (error) {
+      mostrarToast('Erro ao reabrir socorro.', 'erro');
+      return;
+    }
+    mostrarToast('Socorro reaberto como pendente!');
+    if (typeof onAtualizarDados === 'function') onAtualizarDados(true);
+  };
+
+  const salvarEdicaoSocorro = async (e) => {
+    e.preventDefault();
+    if (!socorroEditando || !socorroEditando.cliente || !socorroEditando.servico) return;
+
+    const payload = {
+      cliente: socorroEditando.cliente.trim(),
+      tel: (socorroEditando.tel || '').trim(),
+      endereco: (socorroEditando.endereco || '').trim(),
+      servico: socorroEditando.servico.trim(),
+      data: socorroEditando.data || '',
+      hora: socorroEditando.hora || '',
+      valor_estimado: Math.max(0, Number(socorroEditando.valor_estimado || 0))
+    };
+
+    const { error } = await supabase.from('agendamentos').update(payload).eq('id', socorroEditando.id);
+    if (error) {
+      mostrarToast('Erro ao salvar edição do socorro.', 'erro');
+      return;
+    }
+
+    setSocorroEditando(null);
+    mostrarToast('Socorro atualizado!');
+    if (typeof onAtualizarDados === 'function') onAtualizarDados(true);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -177,6 +239,86 @@ export default function AbaSocorros({
         </div>
       </div>
 
+      {socorroEditando && (
+        <form onSubmit={salvarEdicaoSocorro} className="bg-slate-900 p-4 rounded-xl border border-amber-500/60 space-y-3 shadow-lg">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span className="text-xs font-bold uppercase text-amber-400">
+              Editando Socorro — {socorroEditando.cliente}
+            </span>
+            <button type="button" onClick={() => setSocorroEditando(null)} className="text-slate-400 hover:text-white">
+              <X size={16} />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              required
+              placeholder="Cliente *"
+              value={socorroEditando.cliente}
+              onChange={(e) => setSocorroEditando({ ...socorroEditando, cliente: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+            <input
+              type="tel"
+              placeholder="WhatsApp"
+              value={socorroEditando.tel || ''}
+              onChange={(e) => setSocorroEditando({ ...socorroEditando, tel: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Endereço *"
+              value={socorroEditando.endereco || ''}
+              onChange={(e) => setSocorroEditando({ ...socorroEditando, endereco: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="text"
+              required
+              placeholder="Serviço *"
+              value={socorroEditando.servico}
+              onChange={(e) => setSocorroEditando({ ...socorroEditando, servico: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="date"
+                value={socorroEditando.data || ''}
+                onChange={(e) => setSocorroEditando({ ...socorroEditando, data: e.target.value })}
+                style={{ colorScheme: 'dark' }}
+                className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-xs"
+              />
+              <input
+                type="time"
+                value={socorroEditando.hora || ''}
+                onChange={(e) => setSocorroEditando({ ...socorroEditando, hora: e.target.value })}
+                style={{ colorScheme: 'dark' }}
+                className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-xs"
+              />
+            </div>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={socorroEditando.valor_estimado}
+              onChange={(e) => setSocorroEditando({ ...socorroEditando, valor_estimado: e.target.value })}
+              className="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-bold text-emerald-400"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setSocorroEditando(null)} className="bg-slate-800 text-slate-300 px-3.5 py-2 rounded-lg text-xs font-bold">
+              Cancelar
+            </button>
+            <button type="submit" className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-lg text-xs font-bold">
+              Salvar Alterações
+            </button>
+          </div>
+        </form>
+      )}
+
       {formAberto.agenda && (
         <form onSubmit={(e) => criarAgendamento(e, false)} className="bg-slate-900 p-4 rounded-xl border border-slate-700 space-y-3 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -194,6 +336,38 @@ export default function AbaSocorros({
               }}
             />
           </div>
+
+          {clienteFichaSocorro?.cli && (
+            <div className="bg-slate-950 border border-sky-800/60 rounded-lg px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
+                <span className="font-bold text-sky-300 flex items-center gap-1">
+                  <History size={12} /> {clienteFichaSocorro.cli.nome}
+                  {clienteFichaSocorro.fiadoAberto > 0 && (
+                    <span className="ml-1.5 bg-purple-950 text-purple-300 border border-purple-600/50 px-1.5 py-0.5 rounded">
+                      Fiado: R$ {clienteFichaSocorro.fiadoAberto.toFixed(2)}
+                    </span>
+                  )}
+                </span>
+                {clienteFichaSocorro.cli.endereco && (
+                  <p className="text-slate-300 truncate">End. salvo: {clienteFichaSocorro.cli.endereco}</p>
+                )}
+                {clienteFichaSocorro.ultimo && (
+                  <p className="text-slate-400 truncate">
+                    Último ({clienteFichaSocorro.ultimo.data}): {clienteFichaSocorro.ultimo.desc}
+                  </p>
+                )}
+              </div>
+              {clienteFichaSocorro.cli.endereco && novoAgendamento.endereco !== clienteFichaSocorro.cli.endereco && (
+                <button
+                  type="button"
+                  onClick={() => setNovoAgendamento({ ...novoAgendamento, endereco: clienteFichaSocorro.cli.endereco })}
+                  className="bg-sky-950 hover:bg-sky-900 text-sky-300 border border-sky-700 px-2.5 py-1 rounded font-bold shrink-0"
+                >
+                  Usar Endereço Salvo
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
@@ -232,12 +406,14 @@ export default function AbaSocorros({
                 type="date"
                 value={novoAgendamento.data}
                 onChange={(e) => setNovoAgendamento({ ...novoAgendamento, data: e.target.value })}
+                style={{ colorScheme: 'dark' }}
                 className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-2.5 text-sm"
               />
               <input
                 type="time"
                 value={novoAgendamento.hora}
                 onChange={(e) => setNovoAgendamento({ ...novoAgendamento, hora: e.target.value })}
+                style={{ colorScheme: 'dark' }}
                 className="w-28 bg-slate-950 border border-slate-800 rounded-lg px-2 py-2.5 text-sm"
               />
             </div>
@@ -389,7 +565,17 @@ export default function AbaSocorros({
           return (
             <div key={ag.id} className="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <span className="text-xs text-amber-400 font-bold">{ag.data} às {ag.hora}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-amber-400 font-bold">{ag.data} às {ag.hora}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSocorroEditando({ ...ag })}
+                    className="text-amber-400 hover:text-amber-300 bg-slate-950 border border-slate-800 p-1 rounded"
+                    title="Editar socorro"
+                  >
+                    <Edit2 size={12} />
+                  </button>
+                </div>
                 <h3 className="font-bold text-base">{ag.cliente} — {ag.servico}</h3>
                 <p className="text-xs text-slate-400 flex items-center gap-1">
                   <MapPin size={13} /> {ag.endereco} {ag.tel ? `• WhatsApp: ${ag.tel}` : ''}
@@ -482,23 +668,33 @@ export default function AbaSocorros({
                       </button>
                     </>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setComprovanteAtivo({
-                        origem: `Socorro (${ag.cliente})`,
-                        cliente: ag.cliente,
-                        tel: ag.tel || '',
-                        itensTexto: `- Socorro: ${ag.servico}\n- Local: ${ag.endereco}`,
-                        total: totalSoc,
-                        forma: 'Pix',
-                        garantia: '90 dias',
-                        fotoEvidencia: fotoAtual,
-                        unidade: ag.unidade || unidadeOperacional
-                      })}
-                      className="bg-slate-800 text-emerald-400 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1"
-                    >
-                      <Share2 size={13} /> Recibo Cliente
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => reabrirSocorro(ag)}
+                        className="bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold px-2.5 py-2 rounded-lg flex items-center gap-1 border border-slate-700"
+                        title="Reabrir socorro como pendente"
+                      >
+                        <RotateCcw size={13} /> Reabrir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setComprovanteAtivo({
+                          origem: `Socorro (${ag.cliente})`,
+                          cliente: ag.cliente,
+                          tel: ag.tel || '',
+                          itensTexto: `- Socorro: ${ag.servico}\n- Local: ${ag.endereco}`,
+                          total: totalSoc,
+                          forma: 'Pix',
+                          garantia: '90 dias',
+                          fotoEvidencia: fotoAtual,
+                          unidade: ag.unidade || unidadeOperacional
+                        })}
+                        className="bg-slate-800 text-emerald-400 text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1"
+                      >
+                        <Share2 size={13} /> Recibo Cliente
+                      </button>
+                    </>
                   )}
                   <button type="button" onClick={() => excluirAgendamento(ag.id)} className="text-red-400 p-2">
                     <Trash2 size={16} />
